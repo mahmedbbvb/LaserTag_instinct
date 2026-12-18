@@ -9,15 +9,6 @@ import 'strings.dart';
 import 'widgets/weapon_view.dart';
 import 'theme.dart';
 
-/// Player colours, in the same order the host assigns them. The band on each
-/// phone's screen uses the same colour.
-const List<Color> kPlayerColors = <Color>[
-  Color(0xFF3DDC84),
-  Color(0xFFFFB020),
-  Color(0xFF29E0FF),
-  Color(0xFFE6EAF2),
-];
-
 /// The room before the match: code, who is in, what each of them carries.
 class LobbyView extends StatelessWidget {
   const LobbyView({

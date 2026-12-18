@@ -13,6 +13,15 @@ class AppColors {
   static const Color textDim = Color(0xFF8A93A6);
 }
 
+/// Player colours, in the same order the host assigns them. The target chips
+/// on the game screen use the same colours as the lobby cards.
+const List<Color> kPlayerColors = <Color>[
+  Color(0xFF3DDC84),
+  Color(0xFFFFB020),
+  Color(0xFF29E0FF),
+  Color(0xFFE6EAF2),
+];
+
 ThemeData buildTheme() {
   final ThemeData base = ThemeData.dark(useMaterial3: true);
   return base.copyWith(

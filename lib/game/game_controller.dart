@@ -93,12 +93,28 @@ abstract class GameController extends ChangeNotifier {
         settings: settings,
       );
 
+  /// The player this phone says its shots are aimed at, picked on the game
+  /// screen. Null means nothing picked yet.
+  String? selectedTargetId;
+
+  /// The camera can see that somebody is there, but with three or four players
+  /// it cannot tell which body it saw. So the player picks the target on the
+  /// screen (the colour chips on the right edge) and every shot this phone
+  /// sends carries that player's id. With two players there is only one
+  /// choice and the chips are hidden.
+  void selectTarget(String id) {
+    final MatchState? match = state;
+    if (match == null || id == myId) return;
+    if (!match.players.containsKey(id)) return;
+    selectedTargetId = id;
+    notifyListeners();
+  }
+
   /// Who a shot is aimed at.
   ///
-  /// With two players this is unambiguous: the other one. With three or four,
-  /// this phone cannot yet tell which body its camera saw, so it takes the
-  /// first other player still alive and the debug readout says so. This is the
-  /// single place to change once the per-player colour band is decided.
+  /// The picked player if they are still standing, otherwise the first other
+  /// player still alive, so a shot never silently lands on nobody. The debug
+  /// readout shows which one it is and whether it was picked or fell back.
   String? resolveTargetId() {
     final MatchState? match = state;
     if (match == null) return null;
@@ -107,7 +123,17 @@ abstract class GameController extends ChangeNotifier {
         .where((String id) => match.players[id]!.alive)
         .toList();
     if (alive.isEmpty) return null;
+    final String? picked = selectedTargetId;
+    if (picked != null && alive.contains(picked)) return picked;
     return alive.first;
+  }
+
+  /// True when [resolveTargetId] returned a player the player picked himself,
+  /// not the fallback. Drives the readout, so the fallback is never silent.
+  bool get targetWasPicked {
+    final String? picked = selectedTargetId;
+    final String? target = resolveTargetId();
+    return picked != null && target == picked;
   }
 
   Future<void> fire();

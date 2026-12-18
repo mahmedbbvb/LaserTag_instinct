@@ -18,6 +18,7 @@ import '../game/pickup.dart';
 import '../game/weapons.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'widgets/hud_overlays.dart';
 import 'widgets/pose_overlay.dart';
 import 'widgets/target_band.dart';
 import 'widgets/tune_sheet.dart';
@@ -526,6 +527,8 @@ class _GameViewState extends State<GameView>
               _topHud(state),
               _killFeed(state),
               _leftHealth(state),
+              DetectionReadout(controller: controller),
+              TargetChips(controller: controller),
               _bottomHud(state),
               if (state.isPlaying && _countingDown) _countdownOverlay(),
               if (taggedOut && !state.isOver) _taggedOutOverlay(),

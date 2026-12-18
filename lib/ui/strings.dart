@@ -47,6 +47,7 @@ class Ar {
   // Game
   static const String fire = 'ضرب';
   static const String aim = 'تصويب';
+  static const String target = 'الهدف';
   static const String reloading = 'بيملا';
   static const String tagged = 'اتضربت';
   static const String youTagged = 'أنت اللي ضربت';
@@ -88,9 +89,9 @@ class Ar {
   static const String helpTuneTitle = 'لو الضرب مش مظبوط';
   static const String helpTuneBody =
       'لو المربعات مش بتظهر على جسم اللي قدامك: حسّن النور، ابعد خطوة لورا، أو افتح TUNE وقلل «Pose confidence gate». لو الأوضة ضلمة جدًا، شغّل «Colour marker fallback» في نفس الشاشة.';
-  static const String helpFairTitle = 'ليه مش عارف أضرب حد معين';
+  static const String helpFairTitle = 'تختار تضرب مين';
   static const String helpFairBody =
-      'لما يبقى في الغرفة أكتر من لاعبين، الموبايل مش بيعرف مين اللي في الكاميرا بالظبط. ده لسه بيتظبط، وفي النسخة الحالية الضربة بتتحسب على أول لاعب لسه عايش.';
+      'لما يبقى في الغرفة تلاتة أو أربعة، الموبايل بيشوف إن فيه حد قدامك بس مش بيعرف مين. عشان كده على يمين الشاشة فيه شرايط بأسماء اللاعبين: دوس على اسم اللي بترمي عليه، وضربك هيتحسب عليه. لو مختارتش حد، بيتحسب على أول واحد لسه عايش، والقراية اللي تحت بتقولك TGT auto.';
   static const String helpSafetyTitle = 'خد بالك';
   static const String helpSafetyBody =
       'الجيم ده بيستخدم الكاميرا وانت واقف بتلف في المكان. خد بالك من اللي حواليك، ومتجريش وانت شايف الشاشة.';
