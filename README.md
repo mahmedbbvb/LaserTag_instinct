@@ -39,9 +39,15 @@ screen shows the same match.
   a reload ring, damage numbers that float off the body, a kill feed pill, red
   edges while taking fire, a red screen when tagged out, and a victory list with
   YOU marked.
-- **Debug readout** behind the tune button: the boxes drawn on the preview,
-  confidence against the gate, which box matched, model time, detection fps,
-  ping and phone tilt, with live sliders for every threshold.
+- **The detection numbers are on the screen** while you play: pose confidence,
+  head and torso boxes, what the aim test matched and whether the crosshair was
+  inside it, marker state, the current target and the ping. The same numbers the
+  shot itself uses, so nothing on the screen can drift from what the game
+  decided. The tune button adds live sliders for every threshold.
+- **You pick who your shots land on.** With three or four phones the camera
+  cannot tell bodies apart, so a column of coloured chips on the right edge
+  names every living opponent: tap one and your shots carry that player's id to
+  the host. Two players need no picking and the chips stay hidden.
 - **Egyptian Arabic** for everything a player reads, plus an in-app help screen
   covering host, join, the manual address, aiming, weapons, tuning and safety.
 
@@ -49,9 +55,10 @@ screen shows the same match.
 
 - No shared world coordinates: each phone judges its own shots, and loot is
   local to the phone that placed it.
-- Above two players, a shot is attributed to the first other player still
-  alive, because a phone cannot yet tell which body its camera saw. That is the
-  one design decision still open (see the note in `game_controller.dart`).
+- The camera cannot tell which body it is looking at, so with three or four
+  players the shooter names the target with the chips instead of the game
+  guessing. A picked player who is tagged out or leaves hands the shots to the
+  first living opponent, and the readout says the target is no longer picked.
 - No iOS project (Android only for now).
 - No score history or accounts; a match lives in the two phones' memory.
 - Tuned slider values are not saved: copy the numbers you like into
@@ -66,7 +73,7 @@ https://github.com/mahmedbbvb/LaserTag_instinct/releases/latest
 
 Open it on the phone, download `app-release.apk`, install it (allow "install
 unknown apps" for your file manager), and do the same on the second phone. The
-repo is private, so the phone has to be signed in to GitHub as its owner.
+repo is public, so the link opens on any phone without signing in.
 
 ## Run it
 
@@ -105,6 +112,9 @@ Play Store needs his own release key.
    do not walk around.
 5. Put the crosshair on the other player and tap **FIRE**. Green box and a hit
    sound means it counted.
+6. With three or four players, tap the name on the right edge of the screen to
+   say who you are shooting at before you fire. The readout's `TGT` line shows
+   the choice, and says `auto` when nobody has been picked.
 
 Keep the whole other player in the frame. If the boxes stop appearing, the
 warning bar tells you: move to better light, step back, or switch on the colour
@@ -130,21 +140,23 @@ fallback in **TUNE**.
 
 ## Tuning
 
-The debug panel is the tool for this. It shows, live:
+The readout in the top-left corner of the game screen is the tool for this. It
+shows, live:
 
 ```
-mode: pose · connected
-pose: found  conf 0.78  gate 0.55
-head 0.44,0.14>0.56,0.30  torso 0.35,0.36>0.65,0.72
-aim: HIT READY (torso)
-model 21 ms · det 11 fps · ping 9 ms · tilt 4°
+POSE  0.78  head y  torso y  21ms
+AIM   torso  INSIDE  0.62
+MARK  off (pose only)
+TGT   Ali  picked  9ms
 ```
 
-- `conf` vs `gate`: if a person in plain view reads below the gate, lower the
-  gate in TUNE (or improve the light).
-- `FALLBACK BOX` next to `pose:` means the weak-landmark box was used, so hits
-  are being judged generously.
-- `aim: HIT READY (…)` is exactly what FIRE will decide, updated every frame.
+- `POSE` below the gate means the phone does not trust what it sees: lower the
+  gate in TUNE, improve the light, or step back so more of the body is in frame.
+- `AIM` is exactly what FIRE will decide, updated every frame; `INSIDE` means
+  the crosshair is inside the box named next to it.
+- `MARK` reads `off (pose only)` until the colour fallback is switched on in
+  TUNE, then shows the blob's confidence.
+- `TGT` is the player your shots will damage, and whether you picked them.
 - If the boxes are drawn sideways on your phone, turn off *Pose coordinates are
   rotated* in TUNE.
 
@@ -178,7 +190,9 @@ lib/
     pose_source.dart         camera stream -> ML Kit -> PoseFrame
   audio/sfx.dart             four sounds, one player each
   ui/                        home, host, join, game view, widgets
-test/                        37 tests, no device needed
+                             (hud_overlays.dart: the readout and the target
+                             chips, both reading the live controller)
+test/                        67 tests, no device needed
 ```
 
 More detail, including the message format, is in `docs/ARCHITECTURE.md`.
@@ -187,7 +201,7 @@ More detail, including the message format, is in `docs/ARCHITECTURE.md`.
 
 ```bash
 flutter analyze     # no issues
-flutter test        # 37 tests: hit geometry, colour detector, protocol, match rules, real sockets
+flutter test        # 67 tests: hit geometry, colour detector, protocol, match rules, real sockets
 ```
 
 The tests cover box building, the hit rule, the colour detector on synthetic YUV
@@ -197,7 +211,13 @@ loopback interface, joins, starts a round, fires, and checks that both phones
 end up with the same health, hit log and winner.
 
 What they cannot cover is the camera, ML Kit on a real scene, and the wifi link
-between two physical phones. That is what the debug panel is for.
+between two physical phones. That is what the on-screen readout is for.
+
+To look at the game-screen overlays without a phone:
+
+```bash
+flutter test --update-goldens tool/hud_render_test.dart   # writes tool/hud_overlays.png
+```
 
 ## What still needs a real phone
 

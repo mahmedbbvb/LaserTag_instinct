@@ -127,6 +127,24 @@ host broadcasts `state` + `shot` → both phones play the same result
 phones, so "what the shooter saw" and "what the host applied" cannot drift
 apart by more than the message on the wire.
 
+## Who a shot lands on
+
+A phone can tell that a body is in the crosshair, but not which of the other
+players it belongs to: there are no shared coordinates, nothing is worn, and
+the opponent's screen faces its owner rather than the shooter. So the target is
+a choice, not a guess.
+
+- Every living opponent gets a chip on the right edge of the game screen, in
+  that player's colour and name. Tapping one sets `selectedTargetId` on that
+  phone (`GameController.selectTarget`).
+- `GameController.resolveTargetId()` returns the picked player while they are
+  alive, otherwise the first living opponent, so a shot never lands on nobody.
+  The `TGT` line of the on-screen readout says which it was: `picked` or `auto`.
+- The id travels in `fire` and `blast`, and the host only applies damage to a
+  player it knows is in the room and alive, so a stale pick cannot hurt anyone.
+- Two players need no picking: there is only one possible target and the chips
+  stay hidden.
+
 ## Coordinates
 
 Everything the hit test touches is normalised 0..1 in the **upright** frame,
