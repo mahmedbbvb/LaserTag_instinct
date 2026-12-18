@@ -6,6 +6,7 @@ import '../game/match_state.dart';
 import '../game/weapons.dart';
 import 'help_screen.dart';
 import 'strings.dart';
+import 'widgets/weapon_view.dart';
 import 'theme.dart';
 
 /// Player colours, in the same order the host assigns them. The band on each
@@ -130,6 +131,10 @@ class LobbyView extends StatelessWidget {
                           ),
                           child: Column(
                             children: <Widget>[
+                              SizedBox(
+                                height: 46,
+                                child: RotatingWeapon(weaponId: weapon.id),
+                              ),
                               Text(
                                 weapon.arabicName,
                                 textAlign: TextAlign.center,

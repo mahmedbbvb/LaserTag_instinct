@@ -64,50 +64,64 @@ class GunBox {
   const GunBox(this.centre, this.size, this.color);
 }
 
-const Color _gunmetal = Color(0xFF2A2F38);
-const Color _gunmetalLight = Color(0xFF3B424E);
-const Color _polymer = Color(0xFF1C2027);
-const Color _accent = Color(0xFF4A5361);
+const Color _gunmetal = Color(0xFF474E5B);
+const Color _gunmetalLight = Color(0xFF5D6676);
+const Color _polymer = Color(0xFF2E333C);
+const Color _accent = Color(0xFF77808F);
 
 /// The boxes that make each weapon. Cheap, readable, and easy to change.
 List<GunBox> gunMesh(String weaponId) {
   switch (weaponId) {
     case 'smg':
       return <GunBox>[
-        const GunBox(Vec3(0, 0, 0.02), Vec3(0.16, 0.18, 0.42), _gunmetal),
-        const GunBox(Vec3(0, 0.02, 0.30), Vec3(0.09, 0.09, 0.26), _gunmetalLight),
-        const GunBox(Vec3(0, -0.13, 0.02), Vec3(0.10, 0.24, 0.14), _polymer),
-        const GunBox(Vec3(0, -0.11, -0.16), Vec3(0.12, 0.20, 0.10), _polymer),
-        const GunBox(Vec3(0, 0.11, 0.02), Vec3(0.06, 0.05, 0.30), _accent),
-        const GunBox(Vec3(0, 0.05, -0.24), Vec3(0.05, 0.05, 0.12), _gunmetalLight),
+        const GunBox(Vec3(0, 0, 0.02), Vec3(0.15, 0.17, 0.40), _gunmetal),
+        const GunBox(Vec3(0, 0.02, 0.30), Vec3(0.075, 0.075, 0.24), _gunmetalLight),
+        const GunBox(Vec3(0, 0.02, 0.44), Vec3(0.055, 0.055, 0.06), _polymer),
+        const GunBox(Vec3(0, 0.10, 0.06), Vec3(0.045, 0.035, 0.26), _accent),
+        const GunBox(Vec3(0, 0.135, 0.30), Vec3(0.02, 0.03, 0.03), _polymer),
+        const GunBox(Vec3(0, -0.14, 0.04), Vec3(0.09, 0.22, 0.12), _polymer),
+        const GunBox(Vec3(0, -0.105, -0.16), Vec3(0.11, 0.19, 0.09), _polymer),
+        const GunBox(Vec3(0, -0.055, 0.13), Vec3(0.03, 0.06, 0.10), _polymer),
+        const GunBox(Vec3(0, 0.045, -0.25), Vec3(0.045, 0.045, 0.12), _gunmetalLight),
       ];
     case 'rifle':
       return <GunBox>[
-        const GunBox(Vec3(0, 0, 0.06), Vec3(0.16, 0.18, 0.60), _gunmetal),
-        const GunBox(Vec3(0, 0.02, 0.46), Vec3(0.08, 0.08, 0.36), _gunmetalLight),
-        const GunBox(Vec3(0, -0.14, 0.10), Vec3(0.11, 0.26, 0.16), _polymer),
-        const GunBox(Vec3(0, -0.12, -0.20), Vec3(0.12, 0.20, 0.12), _polymer),
-        const GunBox(Vec3(0, -0.02, -0.34), Vec3(0.10, 0.16, 0.26), _polymer),
-        const GunBox(Vec3(0, 0.13, 0.10), Vec3(0.06, 0.06, 0.40), _accent),
-        const GunBox(Vec3(0, 0.10, -0.02), Vec3(0.07, 0.07, 0.16), _gunmetalLight),
+        const GunBox(Vec3(0, 0, 0.06), Vec3(0.15, 0.17, 0.56), _gunmetal),
+        const GunBox(Vec3(0, 0.02, 0.44), Vec3(0.07, 0.07, 0.34), _gunmetalLight),
+        const GunBox(Vec3(0, 0.02, 0.64), Vec3(0.05, 0.05, 0.08), _polymer),
+        const GunBox(Vec3(0, 0.115, 0.10), Vec3(0.05, 0.035, 0.38), _accent),
+        const GunBox(Vec3(0, 0.15, 0.50), Vec3(0.022, 0.04, 0.03), _polymer),
+        const GunBox(Vec3(0, -0.15, 0.10), Vec3(0.09, 0.24, 0.13), _polymer),
+        const GunBox(Vec3(0, -0.12, -0.20), Vec3(0.11, 0.19, 0.10), _polymer),
+        const GunBox(Vec3(0, -0.06, 0.15), Vec3(0.03, 0.07, 0.11), _polymer),
+        const GunBox(Vec3(0, -0.02, -0.34), Vec3(0.09, 0.14, 0.26), _polymer),
+        const GunBox(Vec3(0, 0.03, -0.52), Vec3(0.07, 0.11, 0.12), _gunmetalLight),
       ];
     case 'sniper':
       return <GunBox>[
-        const GunBox(Vec3(0, 0, 0.10), Vec3(0.15, 0.16, 0.66), _gunmetal),
-        const GunBox(Vec3(0, 0.02, 0.62), Vec3(0.06, 0.06, 0.50), _gunmetalLight),
-        const GunBox(Vec3(0, -0.13, 0.12), Vec3(0.10, 0.24, 0.14), _polymer),
-        const GunBox(Vec3(0, -0.11, -0.24), Vec3(0.12, 0.20, 0.12), _polymer),
-        const GunBox(Vec3(0, -0.02, -0.44), Vec3(0.10, 0.15, 0.32), _polymer),
-        const GunBox(Vec3(0, 0.16, 0.10), Vec3(0.07, 0.09, 0.34), _gunmetalLight),
-        const GunBox(Vec3(0, 0.16, 0.34), Vec3(0.10, 0.10, 0.10), _accent),
+        const GunBox(Vec3(0, 0, 0.10), Vec3(0.14, 0.15, 0.62), _gunmetal),
+        const GunBox(Vec3(0, 0.02, 0.58), Vec3(0.055, 0.055, 0.44), _gunmetalLight),
+        const GunBox(Vec3(0, 0.02, 0.84), Vec3(0.04, 0.04, 0.10), _polymer),
+        const GunBox(Vec3(0, 0.155, 0.14), Vec3(0.065, 0.075, 0.34), _gunmetalLight),
+        const GunBox(Vec3(0, 0.155, 0.34), Vec3(0.09, 0.09, 0.07), _accent),
+        const GunBox(Vec3(0, 0.155, -0.04), Vec3(0.09, 0.09, 0.07), _accent),
+        const GunBox(Vec3(0, -0.13, 0.12), Vec3(0.085, 0.22, 0.12), _polymer),
+        const GunBox(Vec3(0, -0.11, -0.22), Vec3(0.11, 0.19, 0.10), _polymer),
+        const GunBox(Vec3(0, -0.06, 0.16), Vec3(0.03, 0.07, 0.10), _polymer),
+        const GunBox(Vec3(0, -0.02, -0.44), Vec3(0.09, 0.14, 0.30), _polymer),
+        const GunBox(Vec3(0, 0.04, -0.62), Vec3(0.06, 0.10, 0.10), _gunmetalLight),
       ];
     case 'pistol':
     default:
       return <GunBox>[
-        const GunBox(Vec3(0, 0.02, 0.04), Vec3(0.13, 0.14, 0.34), _gunmetal),
-        const GunBox(Vec3(0, 0.02, 0.24), Vec3(0.07, 0.07, 0.14), _gunmetalLight),
-        const GunBox(Vec3(0, -0.15, -0.02), Vec3(0.10, 0.28, 0.13), _polymer),
-        const GunBox(Vec3(0, -0.06, -0.10), Vec3(0.08, 0.10, 0.10), _polymer),
+        const GunBox(Vec3(0, 0.02, 0.02), Vec3(0.12, 0.13, 0.30), _gunmetal),
+        const GunBox(Vec3(0, 0.02, 0.21), Vec3(0.065, 0.065, 0.14), _gunmetalLight),
+        const GunBox(Vec3(0, 0.02, 0.29), Vec3(0.05, 0.05, 0.03), _polymer),
+        const GunBox(Vec3(0, 0.09, 0.06), Vec3(0.035, 0.03, 0.22), _accent),
+        const GunBox(Vec3(0, 0.115, 0.24), Vec3(0.018, 0.025, 0.02), _polymer),
+        const GunBox(Vec3(0, -0.14, -0.02), Vec3(0.095, 0.26, 0.12), _polymer),
+        const GunBox(Vec3(0, -0.055, -0.10), Vec3(0.075, 0.10, 0.09), _polymer),
+        const GunBox(Vec3(0, -0.05, 0.06), Vec3(0.028, 0.055, 0.08), _polymer),
       ];
   }
 }
@@ -119,6 +133,51 @@ class _Face {
   _Face(this.points, this.color);
 }
 
+/// A gun turning on a turntable, for the weapon picker.
+class RotatingWeapon extends StatefulWidget {
+  const RotatingWeapon({
+    super.key,
+    required this.weaponId,
+    this.period = const Duration(seconds: 7),
+  });
+
+  final String weaponId;
+  final Duration period;
+
+  @override
+  State<RotatingWeapon> createState() => _RotatingWeaponState();
+}
+
+class _RotatingWeaponState extends State<RotatingWeapon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: widget.period,
+  )..repeat();
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _spin,
+      builder: (BuildContext context, Widget? child) {
+        return WeaponView(
+          weaponId: widget.weaponId,
+          recoil: 0,
+          sway: 0,
+          spin: _spin.value * 6.28318,
+          compact: true,
+        );
+      },
+    );
+  }
+}
+
 /// Draws a gun over the camera, kicking with recoil and swaying as the phone
 /// moves.
 class WeaponView extends StatelessWidget {
@@ -128,9 +187,17 @@ class WeaponView extends StatelessWidget {
     required this.recoil,
     required this.sway,
     this.aiming = false,
+    this.spin = 0,
+    this.compact = false,
   });
 
   final String weaponId;
+
+  /// Extra rotation in radians, used by the picker to turn the model.
+  final double spin;
+
+  /// True in the weapon picker: centred and smaller, seen from the side.
+  final bool compact;
 
   /// 0..1, 1 is the frame right after a shot.
   final double recoil;
@@ -148,6 +215,8 @@ class WeaponView extends StatelessWidget {
         recoil: recoil,
         sway: sway,
         aiming: aiming,
+        spin: spin,
+        compact: compact,
       ),
       child: const SizedBox.expand(),
     );
@@ -160,20 +229,29 @@ class _GunPainter extends CustomPainter {
     required this.recoil,
     required this.sway,
     required this.aiming,
+    required this.spin,
+    required this.compact,
   });
 
   final List<GunBox> boxes;
   final double recoil;
   final double sway;
   final bool aiming;
+  final double spin;
+  final bool compact;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Camera: the gun sits low and to the right, angled inwards, like a hand.
-    final double scale = size.width * (aiming ? 0.62 : 0.58);
-    final Vec3 camera = Vec3(0, 0.55, -1.35);
-    final Vec3 anchor = Vec3(size.width * 0.62, size.height * (aiming ? 0.98 : 1.04), 0);
-    final double yaw = -0.34 + sway * 0.05;
+    // In the hand the gun sits low and to the right, pointing away from you.
+    // In the picker it is centred and seen from the side, turning.
+    final double scale = compact
+        ? size.shortestSide * 0.95
+        : size.width * (aiming ? 0.62 : 0.58);
+    final Vec3 camera = Vec3(0, compact ? 0.15 : 0.55, -1.35);
+    final Vec3 anchor = compact
+        ? Vec3(size.width * 0.5, size.height * 0.58, 0)
+        : Vec3(size.width * 0.62, size.height * (aiming ? 0.98 : 1.04), 0);
+    final double yaw = (compact ? -1.15 : -0.34) + sway * 0.05 + spin;
     final double pitch = -0.16 - recoil * 0.30;
     final double roll = 0.08 + sway * 0.04;
 
@@ -218,7 +296,7 @@ class _GunPainter extends CustomPainter {
         final Vec3 toCamera = (camera - points[0]).normalised;
         if (normal.dot(toCamera) <= 0) continue;
         final double light =
-            0.35 + 0.65 * normal.dot(const Vec3(-0.4, 0.8, -0.45).normalised).abs();
+            0.55 + 0.85 * normal.dot(const Vec3(-0.4, 0.8, -0.45).normalised).abs();
         faces.add(_Face(points, _shade(box.color, light)));
       }
     }
@@ -277,6 +355,8 @@ class _GunPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GunPainter oldDelegate) =>
+      oldDelegate.spin != spin ||
+      oldDelegate.compact != compact ||
       oldDelegate.recoil != recoil ||
       oldDelegate.sway != sway ||
       oldDelegate.aiming != aiming ||
