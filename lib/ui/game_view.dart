@@ -92,6 +92,8 @@ class _GameViewState extends State<GameView>
   int _grenades = WeaponSpec.grenadeCarry;
   int _roundLoaded = -1;
   String? _notice;
+  DateTime? _countdownUntil;
+  int _countdownShown = 0;
 
   /// Loot lives on this phone only: each player finds their own pickups.
   final PickupField _loot = PickupField();
@@ -430,9 +432,15 @@ class _GameViewState extends State<GameView>
     setState(() {});
   }
 
+  bool get _countingDown {
+    final DateTime? until = _countdownUntil;
+    return until != null && DateTime.now().isBefore(until);
+  }
+
   void _fire() {
     final MatchState? state = controller.state;
     if (state == null || !state.isPlaying) return;
+    if (_countingDown) return;
     if (_reloading) return;
     final WeaponSpec weapon = _myWeapon;
     if (_sinceShot.elapsed < weapon.fireInterval) return;
@@ -476,6 +484,10 @@ class _GameViewState extends State<GameView>
       _reloading = false;
       _reloadClock.reset();
       _loot.clear();
+      _flights.clear();
+      // Three beats before anyone can fire, so both phones start together.
+      _countdownUntil = DateTime.now().add(const Duration(seconds: 3));
+      _countdownShown = 3;
     }
   }
 
@@ -515,6 +527,7 @@ class _GameViewState extends State<GameView>
               _killFeed(state),
               _leftHealth(state),
               _bottomHud(state),
+              if (state.isPlaying && _countingDown) _countdownOverlay(),
               if (taggedOut && !state.isOver) _taggedOutOverlay(),
               if (state.isOver) _resultOverlay(state),
             ],
@@ -1100,6 +1113,45 @@ class _GameViewState extends State<GameView>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _countdownOverlay() {
+    final int left =
+        (_countdownUntil!.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+    final int shown = left.clamp(1, 3);
+    if (shown != _countdownShown) {
+      _countdownShown = shown;
+      HapticFeedback.selectionClick();
+    }
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.35),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '$shown',
+                  style: const TextStyle(
+                    fontSize: 96,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'استعد',
+                  textDirection: TextDirection.rtl,
+                  style: kMono.copyWith(fontSize: 14, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
