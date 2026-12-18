@@ -1,17 +1,15 @@
-# Laser Tag AR (v1)
+# Laser Tag AR
 
-Two phones, one room, no internet. Each phone shows a live camera view with a
-crosshair. Point the crosshair at the other player's head or body and tap
-**FIRE**: the phone runs on-device body-pose detection, decides hit or miss,
-and the host phone applies the damage so both screens show the same result.
+Two to four phones, one room, no internet. Each phone shows a live camera view
+with a crosshair and a gun in your hand. Point the crosshair at another
+player's head or body and tap **FIRE**: the phone runs on-device body-pose
+detection, decides hit or miss, and the host phone applies the damage so every
+screen shows the same match.
 
-This is a deliberately small v1. Everything it does is listed below, and
-nothing else is in the code.
-
-## What is in v1
+## What is in the game now
 
 - **Host / Join on the same wifi.** One phone runs a tiny WebSocket server
-  inside the app. The other finds it by a UDP beacon and joins with the
+  inside the app. Up to three more find it by a UDP beacon and join with the
   4-digit room code shown on the host screen. No internet server, no accounts.
 - **Pose detection is the hit test.** `google_mlkit_pose_detection` runs on the
   camera frames and builds a head box and a torso box. The crosshair inside
@@ -21,17 +19,39 @@ nothing else is in the code.
 - **Colour marker fallback** for dark rooms, behind a toggle in the tune sheet.
   It shows a pulsing magenta band on screen and finds it in YUV by its chroma,
   which survives low light where pose landmarks do not.
-- **Health, hit log, round end.** 100 health, 20 damage per hit, 5 hits ends the
-  round. The host applies damage and broadcasts the match, so the two phones
-  cannot disagree.
-- **Debug readout** with the boxes drawn on the preview, confidence, which box
-  matched, model time, detection fps, ping and phone tilt, plus live sliders
-  for the thresholds so the game can be tuned on real phones.
+- **Free for all, up to four phones**, best of three rounds, three minutes a
+  round. The host applies every hit and broadcasts the match, so no two phones
+  can disagree.
+- **Four weapons** with real trade-offs: pistol (18 damage, 12 rounds), SMG
+  (9, 30 rounds, fast), rifle (24, 20 rounds), sniper (85, 5 rounds, slow). Head
+  hits do 1.5x, so a sniper head shot ends a round. The host re-reads the weapon
+  table when it applies a shot, so a phone cannot claim more damage than its gun.
+- **Grenades**: two carried, 55 damage in the blast, validated by the host.
+- **Loot on the floor**: ammo, health and grenade pickups that each phone places
+  in its own view and its own player collects by aiming at them. Health goes
+  through the host because health is shared; ammo and grenades are local.
+- **The gun is real 3D**: each weapon is a small mesh of boxes with per-face
+  shading, drawn with a perspective camera, kicking with recoil and swaying with
+  the phone, and turning on a turntable in the picker. No models to download,
+  nothing to license.
+- **HUD**: match clock, big health number with an edge bar, ammo counter that
+  turns red at zero, grenade count, AIM and FIRE thumb rings where FIRE becomes
+  a reload ring, damage numbers that float off the body, a kill feed pill, red
+  edges while taking fire, a red screen when tagged out, and a victory list with
+  YOU marked.
+- **Debug readout** behind the tune button: the boxes drawn on the preview,
+  confidence against the gate, which box matched, model time, detection fps,
+  ping and phone tilt, with live sliders for every threshold.
+- **Egyptian Arabic** for everything a player reads, plus an in-app help screen
+  covering host, join, the manual address, aiming, weapons, tuning and safety.
 
 ## What is deliberately not in v1
 
-- No walking. Players stand in one place and turn to aim. There is no movement
-  code and no shared world coordinates between the phones.
+- No shared world coordinates: each phone judges its own shots, and loot is
+  local to the phone that placed it.
+- Above two players, a shot is attributed to the first other player still
+  alive, because a phone cannot yet tell which body its camera saw. That is the
+  one design decision still open (see the note in `game_controller.dart`).
 - No iOS project (Android only for now).
 - No score history or accounts; a match lives in the two phones' memory.
 - Tuned slider values are not saved: copy the numbers you like into
