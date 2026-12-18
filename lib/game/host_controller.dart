@@ -164,7 +164,7 @@ class HostController extends GameController {
           host.send(connectionId, GameMessage.error('room-full', 'The room is full.'));
           return;
         }
-        final String name = message.str('name') ?? 'Player';
+        final String name = _uniqueName(message.str('name') ?? 'Player');
         _playerByConnection[connectionId] = freeId;
         _connectionByPlayer[freeId] = connectionId;
         match.addPlayer(freeId, name);
@@ -455,6 +455,23 @@ class HostController extends GameController {
     match.rematch();
     host.broadcast(GameMessage.state(match));
     notifyListeners();
+  }
+
+  /// Two phones can easily be called the same thing, and the room needs names
+  /// it can tell apart: the target chips and the kill feed show them, and a
+  /// player picking "Ali" out of three "Ali"s cannot aim at anyone.
+  String _uniqueName(String asked) {
+    final String base = asked.trim().isEmpty ? 'Player' : asked.trim();
+    final Set<String> taken = state?.players.values
+            .map((PlayerScore player) => player.name)
+            .toSet() ??
+        <String>{};
+    if (!taken.contains(base)) return base;
+    for (int i = 2; i < 10; i++) {
+      final String candidate = '$base $i';
+      if (!taken.contains(candidate)) return candidate;
+    }
+    return base;
   }
 
   @override

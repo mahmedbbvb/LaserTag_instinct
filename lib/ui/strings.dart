@@ -16,6 +16,9 @@ class Ar {
   static const String rule3 = 'حط علامة التصويب على جسمه ودوس FIRE.';
   static const String rule4 = 'أول واحد يكسب جولتين ياخد الماتش. خد بالك من اللي حواليك وانت بتتحرك.';
   static const String help = 'مساعدة';
+  static const String yourName = 'اسمك';
+  static const String yourNameHint = 'اكتب اسمك، هيظهر للي بيلعب معاك';
+  static const String defaultPlayer = 'لاعب';
 
   // Lobby
   static const String roomCode = 'كود الغرفة';

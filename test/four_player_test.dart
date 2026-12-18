@@ -127,4 +127,44 @@ void main() {
     guest.dispose();
     host.dispose();
   });
+
+  test('two phones with the same name get told apart in the room', () async {
+    final HostController host =
+        HostController(roomName: 'Ali', roomCode: '4417');
+    await host.start();
+
+    final ClientController first = ClientController();
+    final ClientController second = ClientController();
+    expect(
+      await first.connect(
+        address: '127.0.0.1',
+        port: host.port,
+        code: '4417',
+        name: 'Ali',
+      ),
+      isTrue,
+    );
+    await settle(200);
+    expect(
+      await second.connect(
+        address: '127.0.0.1',
+        port: host.port,
+        code: '4417',
+        name: 'Ali',
+      ),
+      isTrue,
+    );
+    await settle(300);
+
+    final List<String> names =
+        host.state!.players.values.map((PlayerScore p) => p.name).toList();
+    expect(names.toSet().length, names.length,
+        reason:
+            'the target chips and the kill feed need names they can tell apart');
+    expect(names.where((String n) => n.startsWith('Ali')).length, 3);
+
+    await first.shutdown();
+    await second.shutdown();
+    await host.shutdown();
+  });
 }

@@ -15,7 +15,10 @@ import 'theme.dart';
 
 /// The guest's screen: find the host's room on the wifi, type its code, play.
 class JoinScreen extends StatefulWidget {
-  const JoinScreen({super.key});
+  const JoinScreen({super.key, this.playerName = 'Player 2'});
+
+  /// This player's name, typed on the home screen and remembered there.
+  final String playerName;
 
   @override
   State<JoinScreen> createState() => _JoinScreenState();
@@ -115,7 +118,7 @@ class _JoinScreenState extends State<JoinScreen> {
       address: address,
       port: port,
       code: _codeField.text.trim(),
-      name: 'Player 2',
+      name: widget.playerName,
     );
     if (!mounted) return;
     setState(() {

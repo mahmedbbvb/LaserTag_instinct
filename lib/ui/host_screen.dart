@@ -7,9 +7,12 @@ import 'lobby_view.dart';
 
 /// The host's screen: the room, then the game.
 class HostScreen extends StatefulWidget {
-  const HostScreen({super.key, required this.roomCode});
+  const HostScreen({super.key, required this.roomCode, this.roomName = 'Player 1'});
 
   final String roomCode;
+
+  /// The host's own name, typed on the home screen and remembered there.
+  final String roomName;
 
   @override
   State<HostScreen> createState() => _HostScreenState();
@@ -21,7 +24,7 @@ class _HostScreenState extends State<HostScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = HostController(roomName: 'Player 1', roomCode: widget.roomCode);
+    _controller = HostController(roomName: widget.roomName, roomCode: widget.roomCode);
     _controller.start();
   }
 
