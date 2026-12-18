@@ -38,11 +38,24 @@ android {
         abortOnError = false
     }
 
+    signingConfigs {
+        // A fixed test key, committed on purpose so every APK the CI builds can
+        // be installed over the previous one. This is NOT a release key: it is
+        // for playing and testing only, and the Play Store needs his own.
+        create("laserTagTest") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("laserTagTest")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("laserTagTest")
         }
     }
 }

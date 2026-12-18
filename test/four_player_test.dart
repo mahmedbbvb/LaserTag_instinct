@@ -3,7 +3,6 @@ import 'package:laser_tag/detect/pose_frame.dart';
 import 'package:laser_tag/detect/target_boxes.dart';
 import 'package:laser_tag/game/client_controller.dart';
 import 'package:laser_tag/game/game_config.dart';
-import 'package:laser_tag/game/game_controller.dart';
 import 'package:laser_tag/game/host_controller.dart';
 import 'package:laser_tag/game/match_state.dart';
 import 'package:laser_tag/game/weapons.dart';

@@ -90,8 +90,10 @@ flutter build apk --release          # build/app/outputs/flutter-apk/app-release
 ```
 
 Copy that APK to both phones and install it (allow "install unknown apps" for
-your file manager). The release build is signed with the debug key for now,
-which is fine for testing and not for the Play Store.
+your file manager). Builds are signed with a fixed test key committed in
+`android/app/debug.keystore`, so a new APK installs straight over the previous
+one instead of asking you to uninstall first. That key is for testing only: the
+Play Store needs his own release key.
 
 ## Play
 
