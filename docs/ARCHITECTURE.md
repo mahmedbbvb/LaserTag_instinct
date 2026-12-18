@@ -1,0 +1,134 @@
+# Architecture
+
+## The short version
+
+One phone is the host. It runs a WebSocket server inside the app, owns the
+match state, and applies every shot. The other phone joins over the local wifi
+and mirrors whatever the host sends. Detection runs on the phone that is
+shooting, because that is the phone whose camera can see the target.
+
+No internet service is involved at any point. Nothing leaves the wifi.
+
+## The link
+
+```
+phone 1 (host)                                phone 2 (guest)
+┌───────────────────────────┐                 ┌───────────────────────────┐
+│ HttpServer :47800         │◀── WebSocket ───│ LanClient                 │
+│   /ws  -> WebSocket       │   ws://ip:47800 │   (reconnects by hand)    │
+│ RawDatagramSocket         │─── UDP beacon ─▶│ RoomScanner :47801        │
+│   broadcast :47801        │   every second  │   lists rooms on the wifi │
+│ MatchState (the truth)    │─── state ──────▶│ MatchState (a mirror)     │
+└───────────────────────────┘                 └───────────────────────────┘
+```
+
+- **Room code.** The host makes a random 4-digit code per room. The guest sends
+  it in `hello`; the host answers `error` with code `wrong-code` if it does not
+  match, so a second phone on the same wifi cannot join the wrong game.
+- **Discovery.** The host broadcasts `{app:"lasertag", v, name, port}` to
+  `255.255.255.255:47801` once a second. The guest listens on that port. If a
+  network blocks broadcast, the guest can type `ip:port` instead.
+- **Port.** 47800, or the next free port up to 47809; the chosen port is on the
+  host screen and in the beacon.
+- **One guest at a time.** v1 is a two-phone game; a second connection gets
+  `error: room-full`.
+
+## Messages
+
+JSON, one object per frame: `{"t": "<type>", ...}`.
+
+| type      | direction      | fields                                             |
+|-----------|----------------|----------------------------------------------------|
+| `hello`   | guest → host   | `v` protocol version, `code`, `name`               |
+| `welcome` | host → guest   | `you` (the guest's player id), `state`             |
+| `state`   | host → guest   | `state` (the whole match)                          |
+| `fire`    | guest → host   | `seq`, `hit`, `conf`, `matched`                    |
+| `shot`    | host → guest   | `by`, `on`, `hit`, `dmg`, `conf`, `matched`        |
+| `rematch` | guest → host   | none                                               |
+| `ping`    | both           | `ts` (milliseconds since epoch)                    |
+| `pong`    | both           | `ts` echoed back                                   |
+| `error`   | host → guest   | `code` (`wrong-code`, `version`, `room-full`), `message` |
+| `bye`     | both           | none                                               |
+
+`state` carries `phase` (`lobby` / `playing` / `roundOver`), `round`, `winner`,
+`host`, `players` (name, `hp`, `shots`, `hits`) and the hit log.
+
+Both sides are versioned: a `hello` with a different protocol version is
+refused instead of half-working.
+
+## Who decides a hit
+
+The shooter's phone measures the shot, the host applies it. That split keeps
+the two screens identical while still letting the camera that can actually see
+the target do the measuring.
+
+```
+camera frame
+   │
+   ├─ pose path (default)
+   │    ML Kit pose → landmarks → normalise to 0..1 in the upright frame
+   │    → buildPoseFrame(): head box + torso box, or the fallback box
+   │    → assessShot(): is the crosshair (0.5, 0.5) inside either box?
+   │
+   └─ colour path (fallback toggle)
+        YUV frame → magenta blob → centre, confidence, distance from centre
+        → assessShot(): found, confident enough, close enough to the crosshair
+   │
+   ▼
+ShotAssessment {hit, matched, confidence, reason}
+   │  guest: sent to the host in `fire`
+   ▼
+host: MatchState.registerShot(...) → damage, counters, log, round end
+   │
+   ▼
+host broadcasts `state` + `shot` → both phones play the same result
+```
+
+`assessShot` is one function in `lib/detect/hit_test.dart`, used by both
+phones, so "what the shooter saw" and "what the host applied" cannot drift
+apart by more than the message on the wire.
+
+## Coordinates
+
+Everything the hit test touches is normalised 0..1 in the **upright** frame,
+the way the player sees it: 0,0 top left, 1,1 bottom right. The crosshair is
+always at 0.5, 0.5.
+
+The camera hands over landscape frames, so `PoseSource` swaps the axes when the
+sensor orientation is 90 or 270. ML Kit applies that rotation before detecting,
+so its landmark coordinates come back in the rotated frame and are divided by
+the swapped width and height. If a device ever behaves differently, the tune
+sheet has *Pose coordinates are rotated* to flip it without a rebuild.
+
+The preview is drawn in an `AspectRatio` box matching the upright frame, so the
+normalised boxes map straight onto the pixels with no letterboxing maths.
+
+## Why the colour fallback exists
+
+Pose detection needs light and a visible body. In a dark room the landmarks
+collapse, and a game that says "miss" while the crosshair is on a person is
+worse than a generous one. The fallback shows a pulsing magenta band on each
+phone's screen; magenta is the one common colour with both Cr and Cb far above
+neutral in YUV, so a couple of integer comparisons per sampled pixel find it
+even when the frame is dim. It is off by default.
+
+## Files worth knowing
+
+| file | why it matters |
+|------|----------------|
+| `lib/game/detection_settings.dart` | every threshold in one place |
+| `lib/detect/hit_test.dart` | the only hit/miss rule |
+| `lib/detect/target_boxes.dart` | landmarks to boxes, pure and tested |
+| `lib/game/host_controller.dart` | the authority: applies shots, broadcasts |
+| `lib/net/lan_host.dart` | the server that lives in the host phone |
+| `lib/ui/game_view.dart` | camera, crosshair, HUD, debug panel |
+
+## Testing
+
+`flutter test` covers the pure logic: box geometry, the hit rule including the
+weak-landmark fallback, the colour detector on synthetic YUV frames (both
+plane layouts), the message round trip and the damage/round rules.
+
+Not covered by tests, because it needs two real phones: the camera pipeline,
+ML Kit itself, the wifi link, and how the game feels to aim. That is what the
+debug panel on the game screen is for.

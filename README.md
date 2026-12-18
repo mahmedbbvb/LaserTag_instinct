@@ -1,0 +1,157 @@
+# Laser Tag AR (v1)
+
+Two phones, one room, no internet. Each phone shows a live camera view with a
+crosshair. Point the crosshair at the other player's head or body and tap
+**FIRE**: the phone runs on-device body-pose detection, decides hit or miss,
+and the host phone applies the damage so both screens show the same result.
+
+This is a deliberately small v1. Everything it does is listed below, and
+nothing else is in the code.
+
+## What is in v1
+
+- **Host / Join on the same wifi.** One phone runs a tiny WebSocket server
+  inside the app. The other finds it by a UDP beacon and joins with the
+  4-digit room code shown on the host screen. No internet server, no accounts.
+- **Pose detection is the hit test.** `google_mlkit_pose_detection` runs on the
+  camera frames and builds a head box and a torso box. The crosshair inside
+  either box at the moment of firing is a hit.
+- **Low-confidence fallback.** If the landmarks are too weak to trust, the shot
+  is judged against a generous fixed torso box instead of being called a miss.
+- **Colour marker fallback** for dark rooms, behind a toggle in the tune sheet.
+  It shows a pulsing magenta band on screen and finds it in YUV by its chroma,
+  which survives low light where pose landmarks do not.
+- **Health, hit log, round end.** 100 health, 20 damage per hit, 5 hits ends the
+  round. The host applies damage and broadcasts the match, so the two phones
+  cannot disagree.
+- **Debug readout** with the boxes drawn on the preview, confidence, which box
+  matched, model time, detection fps, ping and phone tilt, plus live sliders
+  for the thresholds so the game can be tuned on real phones.
+
+## What is deliberately not in v1
+
+- No walking. Players stand in one place and turn to aim. There is no movement
+  code and no shared world coordinates between the phones.
+- No iOS project (Android only for now).
+- No score history or accounts; a match lives in the two phones' memory.
+- Tuned slider values are not saved: copy the numbers you like into
+  `lib/game/detection_settings.dart`.
+
+## Run it
+
+```bash
+flutter pub get
+flutter run          # phone 1
+flutter run          # phone 2 (second terminal / second device)
+```
+
+Both phones need Android 6+ and to be on the same wifi network. The first run
+asks for camera permission; the pose model ships inside the app, so it works
+with no internet after install.
+
+If `flutter run` complains about the Android toolchain, `flutter doctor` says
+what is missing (Android SDK, a JDK 17, USB debugging on the phone).
+
+## Play
+
+1. Phone 1: **HOST A ROOM**. A 4-digit code appears.
+2. Phone 2: **JOIN A ROOM**, pick the room from the list, type the code.
+3. Phone 1 taps **START ROUND**.
+4. Stand 2-4 metres apart. Hold the phone at chest height, screen tilted
+   toward you, back camera pointing at the other player. Turn your body to aim;
+   do not walk around.
+5. Put the crosshair on the other player and tap **FIRE**. Green box and a hit
+   sound means it counted.
+
+Keep the whole other player in the frame. If the boxes stop appearing, the
+warning bar tells you: move to better light, step back, or switch on the colour
+fallback in **TUNE**.
+
+## Tuning
+
+The debug panel is the tool for this. It shows, live:
+
+```
+mode: pose · connected
+pose: found  conf 0.78  gate 0.55
+head 0.44,0.14>0.56,0.30  torso 0.35,0.36>0.65,0.72
+aim: HIT READY (torso)
+model 21 ms · det 11 fps · ping 9 ms · tilt 4°
+```
+
+- `conf` vs `gate`: if a person in plain view reads below the gate, lower the
+  gate in TUNE (or improve the light).
+- `FALLBACK BOX` next to `pose:` means the weak-landmark box was used, so hits
+  are being judged generously.
+- `aim: HIT READY (…)` is exactly what FIRE will decide, updated every frame.
+- If the boxes are drawn sideways on your phone, turn off *Pose coordinates are
+  rotated* in TUNE.
+
+When the numbers look right on both phones, copy them into
+`lib/game/detection_settings.dart` so they become the defaults.
+
+## How it fits together
+
+```
+lib/
+  main.dart                  app entry, portrait lock, theme
+  game/
+    game_config.dart         ports, health, damage, timeouts
+    detection_settings.dart  every threshold that decides a hit
+    match_state.dart         the match: phase, players, health, hit log
+    game_controller.dart     shared host/guest behaviour
+    host_controller.dart     runs the server, owns the match
+    client_controller.dart   mirrors the host, sends its shots
+  net/
+    protocol.dart            JSON messages on the wire
+    lan_host.dart            HttpServer + WebSocket + UDP beacon
+    lan_client.dart          the guest's WebSocket
+    discovery.dart           finds rooms, lists the phone's own addresses
+  detect/
+    pose_frame.dart          landmarks and boxes, normalised 0..1
+    target_boxes.dart        landmarks -> head box + torso box (pure)
+    hit_test.dart            the single hit/miss rule (pure)
+    marker_detector.dart     magenta blob detector for the fallback (pure)
+    luma_chroma_frame.dart   YUV frame access, both Android layouts
+  camera/
+    pose_source.dart         camera stream -> ML Kit -> PoseFrame
+  audio/sfx.dart             four sounds, one player each
+  ui/                        home, host, join, game view, widgets
+test/                        31 unit tests, no device needed
+```
+
+More detail, including the message format, is in `docs/ARCHITECTURE.md`.
+
+## Tests
+
+```bash
+flutter analyze     # no issues
+flutter test        # 31 tests: hit geometry, colour detector, protocol, match rules
+```
+
+The tests cover the parts that are pure logic: box building, the hit rule, the
+colour detector on synthetic YUV frames, the message round trip and the damage
+rules. What they cannot cover is the camera, ML Kit and the wifi link between
+two real phones, which is what the debug panel is for.
+
+## Note for newer Flutter SDKs
+
+The UI imports `package:flutter/material.dart`. Flutter 3.47+ suggests
+`package:material_ui/material_ui.dart` instead; the import is kept on purpose so
+the project also builds on older Flutter versions, and
+`analysis_options.yaml` silences that one notice.
+
+---
+
+## بالعربي: كيف تشغّله
+
+1. ثبّت Flutter على جهازك، ووصّل الموبايل، وشغّل `flutter run` على كل موبايل.
+2. الموبايل الأول: **HOST A ROOM** ويظهر كود من 4 أرقام.
+3. الموبايل الثاني: **JOIN A ROOM**، اختار الغرفة من القائمة واكتب الكود.
+4. الموبايل الأول يدوس **START ROUND**.
+5. قفوا على بعد 2-4 متر، امسك الموبايل في مستوى صدرك والكاميرا الخلفية ناحية
+   الخصم. لف جسمك للتصويب، ممنوع المشي.
+6. حط علامة التصويب على جسم الخصم ودوس **FIRE**.
+
+لو المربعات مش ظاهرة: نور المكان أحسن، ابعد خطوة، أو شغّل وضع «اللون» من
+**TUNE**.
