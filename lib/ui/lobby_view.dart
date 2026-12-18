@@ -57,10 +57,15 @@ class LobbyView extends StatelessWidget {
             Row(
               children: <Widget>[
                 _CodeChip(code: roomCode),
-                const Spacer(),
-                Text(
-                  '${Ar.freeForAll} · $playerCount/${GameConfig.maxPlayers}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textDim),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${Ar.freeForAll} · $playerCount/${GameConfig.maxPlayers}',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppColors.textDim),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 IconButton(
@@ -238,7 +243,7 @@ class _CodeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -251,9 +256,9 @@ class _CodeChip extends StatelessWidget {
           Text(
             code,
             style: const TextStyle(
-              fontSize: 18,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
-              letterSpacing: 5,
+              letterSpacing: 3,
               color: AppColors.accent,
             ),
           ),

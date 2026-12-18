@@ -177,6 +177,29 @@ end up with the same health, hit log and winner.
 What they cannot cover is the camera, ML Kit on a real scene, and the wifi link
 between two physical phones. That is what the debug panel is for.
 
+## What still needs a real phone
+
+Everything below is built and compiled, and the logic behind it is covered by
+tests, but it has never run on a device. Check it with him before the 17th:
+
+1. **Camera + pose.** Point at a person in a lit room: boxes should appear on
+   the head and torso, and `conf` in the debug panel should sit above the gate.
+   If the boxes are drawn sideways, turn off *Pose coordinates are rotated*.
+2. **Hit registration.** Fire at a body: the damage number appears, the target
+   phone loses health and its edges go red. Fire at the wall: a miss.
+3. **The wifi link.** Host on one phone, join on the other, same network. If the
+   room is not found, use *type the address instead* with the `ip:port` shown on
+   the host screen.
+4. **Three or four players.** The room takes four. Above two players a shot is
+   attributed to the first other player still alive, because a phone cannot yet
+   tell which body it saw (see the note in `game_controller.dart`).
+5. **Gun and HUD.** The gun sits bottom right, kicks when fired, and the FIRE
+   ring turns into a reload ring at zero ammo.
+6. **Background and back.** Put the app in the background mid-round and return:
+   the camera should come back.
+7. **Android permission refusal.** Say no to the camera once: the app explains
+   how to allow it instead of crashing.
+
 ## Note for newer Flutter SDKs
 
 The UI imports `package:flutter/material.dart`. Flutter 3.47+ suggests
