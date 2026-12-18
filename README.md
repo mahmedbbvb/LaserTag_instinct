@@ -37,6 +37,17 @@ nothing else is in the code.
 - Tuned slider values are not saved: copy the numbers you like into
   `lib/game/detection_settings.dart`.
 
+## Get the APK without installing Flutter
+
+Every push to `main` builds the app on GitHub's machines and attaches the APK to
+the `latest-apk` release:
+
+https://github.com/mahmedbbvb/LaserTag_instinct/releases/latest
+
+Open it on the phone, download `app-release.apk`, install it (allow "install
+unknown apps" for your file manager), and do the same on the second phone. The
+repo is private, so the phone has to be signed in to GitHub as its owner.
+
 ## Run it
 
 ```bash
@@ -76,6 +87,24 @@ which is fine for testing and not for the Play Store.
 Keep the whole other player in the frame. If the boxes stop appearing, the
 warning bar tells you: move to better light, step back, or switch on the colour
 fallback in **TUNE**.
+
+## If something does not work
+
+- **Phone 2 sees no rooms.** Both phones must be on the same wifi and that wifi
+  must allow devices to talk to each other (guest networks and some routers
+  block it). Tap "Type the address instead" and enter the `ip:port` shown on the
+  host screen.
+- **The camera is black or the app asks for permission again.** Android
+  Settings > Apps > Laser Tag > Permissions > Camera, allow, reopen.
+- **No boxes on the preview.** The pose model needs light and a full body:
+  step back until the head and hips are in frame. The warning bar says when
+  tracking is lost.
+- **Boxes drawn sideways.** TUNE > turn off "Pose coordinates are rotated".
+- **Shots feel unfair (hits not registering).** Watch `conf` vs `gate` in the
+  debug panel and lower the gate in TUNE; the fallback box already covers the
+  weak-landmark case.
+- **Dark room.** TUNE > turn on "Colour marker fallback"; both phones then show
+  the magenta band and the shooter aims at it.
 
 ## Tuning
 

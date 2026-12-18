@@ -183,6 +183,10 @@ class _GameViewState extends State<GameView> {
 
   @override
   Widget build(BuildContext context) {
+    // The tune sheet replaces the settings object, so hand the new one to the
+    // detector on every rebuild; otherwise the sliders would only affect the
+    // hit test and not what the camera is looking for.
+    _source?.settings = controller.settings;
     return ListenableBuilder(
       listenable: controller,
       builder: (BuildContext context, Widget? _) {
