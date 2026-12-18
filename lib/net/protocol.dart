@@ -14,6 +14,7 @@ class MessageType {
   static const String nextRound = 'next';
   static const String ready = 'ready';
   static const String weapon = 'weapon';
+  static const String heal = 'heal';
   static const String ping = 'ping';
   static const String pong = 'pong';
   static const String bye = 'bye';
@@ -129,6 +130,9 @@ class GameMessage {
 
   factory GameMessage.ready(bool ready) =>
       GameMessage(MessageType.ready, <String, dynamic>{'ready': ready});
+
+  factory GameMessage.heal(int amount) =>
+      GameMessage(MessageType.heal, <String, dynamic>{'amount': amount});
 
   factory GameMessage.weapon(String weaponId) =>
       GameMessage(MessageType.weapon, <String, dynamic>{'id': weaponId});

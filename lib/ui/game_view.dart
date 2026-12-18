@@ -14,6 +14,7 @@ import '../detect/pose_frame.dart';
 import '../game/game_config.dart';
 import '../game/game_controller.dart';
 import '../game/match_state.dart';
+import '../game/pickup.dart';
 import '../game/weapons.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -72,6 +73,11 @@ class _GameViewState extends State<GameView>
   int _grenades = WeaponSpec.grenadeCarry;
   int _roundLoaded = -1;
   String? _notice;
+
+  /// Loot lives on this phone only: each player finds their own pickups.
+  final PickupField _loot = PickupField();
+  String? _aimedPickupId;
+  final Stopwatch _pickupHold = Stopwatch();
 
   GameController get controller => widget.controller;
 
@@ -169,12 +175,63 @@ class _GameViewState extends State<GameView>
         needsFrame = true;
       }
     }
+    _tickLoot();
     if (_sinceHit.isRunning && _sinceHit.elapsedMilliseconds > 700) {
       _sinceHit.stop();
       _sinceHit.reset();
       needsFrame = true;
     }
     if (needsFrame) setState(() {});
+  }
+
+  void _tickLoot() {
+    final MatchState? state = controller.state;
+    if (state == null || !state.isPlaying) {
+      if (_loot.all.isNotEmpty) _loot.clear();
+      return;
+    }
+    final DateTime now = DateTime.now();
+    _loot.prune(now);
+    if (_loot.shouldSpawn(now)) _loot.spawn(now);
+
+    final Pickup? aimed = _loot.underAim(0.5, 0.5);
+    if (aimed == null) {
+      _aimedPickupId = null;
+      _pickupHold
+        ..stop()
+        ..reset();
+      return;
+    }
+    if (_aimedPickupId != aimed.id) {
+      _aimedPickupId = aimed.id;
+      _pickupHold
+        ..reset()
+        ..start();
+    } else if (_pickupHold.elapsedMilliseconds > 600) {
+      _collect(aimed);
+    }
+  }
+
+  void _collect(Pickup pickup) {
+    _pickupHold
+      ..stop()
+      ..reset();
+    _aimedPickupId = null;
+    _loot.remove(pickup.id);
+    switch (pickup.kind) {
+      case PickupKind.ammo:
+        _ammo = math.min(_myWeapon.magazine, _ammo + PickupValue.ammoRounds);
+        break;
+      case PickupKind.health:
+        controller.requestHeal(PickupValue.healthRestore);
+        break;
+      case PickupKind.grenade:
+        _grenades += PickupValue.grenades;
+        break;
+    }
+    _sfx.playPickup();
+    HapticFeedback.selectionClick();
+    setState(() {});
   }
 
   PlayerScore? get _me {
@@ -353,6 +410,7 @@ class _GameViewState extends State<GameView>
       _grenades = WeaponSpec.grenadeCarry;
       _reloading = false;
       _reloadClock.reset();
+      _loot.clear();
     }
   }
 
@@ -435,6 +493,7 @@ class _GameViewState extends State<GameView>
                           markerFallback: controller.settings.useMarkerFallback,
                           aimInside: aimInside,
                         ),
+                        if (state.isPlaying) ..._lootWidgets(),
                         if (state.isPlaying)
                           Positioned.fill(
                             child: IgnorePointer(
@@ -487,6 +546,86 @@ class _GameViewState extends State<GameView>
         );
       },
     );
+  }
+
+  List<Widget> _lootWidgets() {
+    final DateTime now = DateTime.now();
+    return _loot.all.map((Pickup pickup) {
+      final bool aimed = pickup.id == _aimedPickupId;
+      final double progress = aimed
+          ? (_pickupHold.elapsedMilliseconds / 600).clamp(0.0, 1.0)
+          : 0;
+      final Color color = switch (pickup.kind) {
+        PickupKind.ammo => AppColors.warn,
+        PickupKind.health => AppColors.good,
+        PickupKind.grenade => AppColors.accentAlt,
+      };
+      return Align(
+        alignment: Alignment(pickup.x * 2 - 1, pickup.y * 2 - 1),
+        child: IgnorePointer(
+          child: Opacity(
+            opacity: pickup.fadeAt(now).clamp(0.25, 1.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      if (aimed)
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 2.5,
+                            valueColor: AlwaysStoppedAnimation<Color>(color),
+                            backgroundColor: Colors.black.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      Transform.rotate(
+                        angle: 0.785,
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(3),
+                            boxShadow: <BoxShadow>[
+                              BoxShadow(
+                                color: color.withValues(alpha: 0.6),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  switch (pickup.kind) {
+                    PickupKind.ammo => PickupSpec.ammo.arabicLabel,
+                    PickupKind.health => PickupSpec.health.arabicLabel,
+                    PickupKind.grenade => PickupSpec.grenade.arabicLabel,
+                  },
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                    shadows: const <Shadow>[
+                      Shadow(offset: Offset(1, 1), blurRadius: 2, color: Colors.black),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }).toList();
   }
 
   Widget _damageNumberWidget(_DamageNumber number) {

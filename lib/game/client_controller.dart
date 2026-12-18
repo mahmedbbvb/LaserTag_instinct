@@ -174,6 +174,11 @@ class ClientController extends GameController {
   }
 
   @override
+  Future<void> requestHeal(int amount) async {
+    _client?.send(GameMessage.heal(amount));
+  }
+
+  @override
   Future<void> setReady(bool ready) async {
     _client?.send(GameMessage.ready(ready));
     _readySent = ready;

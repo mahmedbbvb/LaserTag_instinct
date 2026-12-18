@@ -112,6 +112,7 @@ abstract class GameController extends ChangeNotifier {
 
   Future<void> fire();
   Future<void> throwGrenade();
+  Future<void> requestHeal(int amount);
   Future<void> setReady(bool ready);
   Future<void> chooseWeapon(String weaponId);
   Future<void> requestStart();

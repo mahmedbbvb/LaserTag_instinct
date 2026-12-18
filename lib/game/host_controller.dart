@@ -205,6 +205,15 @@ class HostController extends GameController {
         if (playerId != null) requestNextRound();
         break;
 
+      case MessageType.heal:
+        if (playerId == null) return;
+        final int amount = message.integer('amount') ?? 0;
+        if (match.heal(playerId, amount) > 0) {
+          _host?.broadcast(GameMessage.state(match));
+          notifyListeners();
+        }
+        break;
+
       case MessageType.rematch:
         if (playerId != null) requestRematch();
         break;
@@ -378,6 +387,16 @@ class HostController extends GameController {
       }
     }
     notifyListeners();
+  }
+
+  @override
+  Future<void> requestHeal(int amount) async {
+    final MatchState? match = state;
+    if (match == null) return;
+    if (match.heal(myId, amount) > 0) {
+      _host?.broadcast(GameMessage.state(match));
+      notifyListeners();
+    }
   }
 
   @override

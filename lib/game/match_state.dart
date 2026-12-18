@@ -457,6 +457,18 @@ class MatchState {
     return records;
   }
 
+  /// A health pickup: only the host applies this, because health is shared.
+  int heal(String playerId, int amount) {
+    if (phase != GamePhase.playing) return 0;
+    final PlayerScore? player = players[playerId];
+    if (player == null || !player.alive) return 0;
+    final int healed =
+        (GameConfig.maxHealth - player.health).clamp(0, amount).toInt();
+    if (healed <= 0) return 0;
+    players[playerId] = player.copyWith(health: player.health + healed);
+    return healed;
+  }
+
   void _endRound({required String winnerId}) {
     if (phase != GamePhase.playing) return;
     phase = GamePhase.roundOver;
