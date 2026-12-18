@@ -15,3 +15,7 @@ key.properties
 
 # Kotlin/Gradle scratch
 .kotlin/
+
+# One fixed test key is committed on purpose so CI-built APKs install over the
+# previous one. It is not a release key.
+!app/debug.keystore
