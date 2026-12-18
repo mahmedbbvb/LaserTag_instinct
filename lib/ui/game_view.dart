@@ -575,6 +575,7 @@ class _GameViewState extends State<GameView>
               if (state.isPlaying && _countingDown) _countdownOverlay(),
               if (taggedOut && !state.isOver) _taggedOutOverlay(),
               if (state.isOver) _resultOverlay(state),
+              if (controller.link == LinkState.failed) _linkLostOverlay(),
             ],
           ),
         );
@@ -1213,6 +1214,52 @@ class _GameViewState extends State<GameView>
               fontWeight: FontWeight.w900,
               letterSpacing: 6,
               color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The room is gone: the host closed the app, or the wifi dropped. Say so in
+  /// one place and give a way out, instead of leaving a dead arena running
+  /// behind a small warning bar.
+  Widget _linkLostOverlay() {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.92),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                const Icon(Icons.link_off, color: AppColors.danger, size: 36),
+                const SizedBox(height: 14),
+                Text(
+                  Ar.connectionLost,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  controller.errorMessage ?? Ar.linkLost,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.7,
+                    color: AppColors.textDim,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: widget.onExit,
+                  child: const Text(Ar.leave),
+                ),
+              ],
             ),
           ),
         ),
