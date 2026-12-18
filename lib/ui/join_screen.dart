@@ -9,6 +9,8 @@ import '../game/game_controller.dart';
 import '../game/match_state.dart';
 import '../net/discovery.dart';
 import 'game_view.dart';
+import 'lobby_view.dart';
+import 'strings.dart';
 import 'theme.dart';
 
 /// The guest's screen: find the host's room on the wifi, type its code, play.
@@ -160,49 +162,32 @@ class _JoinScreenState extends State<JoinScreen> {
   }
 
   Widget _waitingRoom(ClientController client) {
-    final bool failed = client.link == LinkState.failed;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: _leave,
-        ),
-        title: const Text(
-          'IN THE ROOM',
-          style: TextStyle(fontSize: 13, letterSpacing: 3, color: AppColors.textDim),
-        ),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
+    final MatchState? state = client.state;
+    if (state == null) {
+      return Scaffold(
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
-                failed ? Icons.link_off : Icons.wifi_tethering,
-                size: 40,
-                color: failed ? AppColors.danger : AppColors.good,
-              ),
+              const CircularProgressIndicator(),
               const SizedBox(height: 16),
               Text(
-                failed ? 'Connection lost' : 'Connected to phone 1',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                client.errorMessage ?? client.statusLine ?? 'Waiting for the host to start the round.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: AppColors.textDim),
-              ),
-              const SizedBox(height: 24),
-              OutlinedButton(
-                onPressed: _leave,
-                child: const Text('LEAVE'),
+                client.statusLine ?? Ar.waitingForPlayers,
+                style: const TextStyle(fontSize: 13, color: AppColors.textDim),
               ),
             ],
           ),
         ),
-      ),
+      );
+    }
+    return LobbyView(
+      controller: client,
+      isHost: false,
+      roomCode: _codeField.text.trim(),
+      onLeave: _leave,
+      scanNote: client.link == LinkState.failed
+          ? (client.errorMessage ?? Ar.linkLost)
+          : null,
     );
   }
 
