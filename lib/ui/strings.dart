@@ -60,6 +60,10 @@ class Ar {
   static const String noAmmo = 'مفيش رصاص';
   static const String grenade = 'قنبلة';
   static const String waiting = 'استنى';
+  static const String leaveTitle = 'تسيب الماتش؟';
+  static const String leaveBody = 'لو خرجت دلوقتي الماتش هيقف على الكل.';
+  static const String leaveYes = 'أيوة، اخرج';
+  static const String leaveNo = 'لأ، كمل';
   static const String you = 'أنت';
   static const String taggedVerb = 'ضرب';
 

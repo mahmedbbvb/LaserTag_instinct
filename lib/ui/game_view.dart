@@ -16,6 +16,7 @@ import '../game/game_controller.dart';
 import '../game/match_state.dart';
 import '../game/pickup.dart';
 import '../game/weapons.dart';
+import 'screen_keep_on.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets/hud_overlays.dart';
@@ -117,6 +118,7 @@ class _GameViewState extends State<GameView>
     });
     _ticker = createTicker(_onTick)..start();
     WidgetsBinding.instance.addObserver(this);
+    ScreenKeepOn.set(true);
     _initCamera();
   }
 
@@ -165,6 +167,7 @@ class _GameViewState extends State<GameView>
 
   @override
   void dispose() {
+    ScreenKeepOn.set(false);
     WidgetsBinding.instance.removeObserver(this);
     controller.onFeedback = null;
     controller.onTrigger = null;
@@ -514,7 +517,46 @@ class _GameViewState extends State<GameView>
         }
 
         final bool taggedOut = (_me?.health ?? 1) <= 0;
-        return Scaffold(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (bool didPop, Object? _) {
+            if (didPop) return;
+            _confirmLeave();
+          },
+          child: _screen(state, taggedOut),
+        );
+      },
+    );
+  }
+
+  /// Leaving mid-match ends the room for everybody, so the back gesture asks
+  /// first instead of dropping the player out of a live round.
+  Future<void> _confirmLeave() async {
+    final bool? leave = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(Ar.leaveTitle),
+        content: Text(Ar.leaveBody,
+            style: const TextStyle(fontSize: 14, height: 1.6)),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(Ar.leaveNo),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(Ar.leaveYes,
+                style: const TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) widget.onExit();
+  }
+
+  Widget _screen(MatchState state, bool taggedOut) {
+    return Scaffold(
           backgroundColor: Colors.black,
           body: Stack(
             children: <Widget>[
@@ -536,8 +578,6 @@ class _GameViewState extends State<GameView>
             ],
           ),
         );
-      },
-    );
   }
 
   Widget _stage(MatchState state) {
