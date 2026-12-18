@@ -56,6 +56,45 @@ JSON, one object per frame: `{"t": "<type>", ...}`.
 Both sides are versioned: a `hello` with a different protocol version is
 refused instead of half-working.
 
+## The match model
+
+`MatchState` is the whole match: free for all, up to four players, best of
+three. It holds each player's health, shots, hits, deaths and rounds won, the
+shot log, the kill feed, and the round clock. The host is the only writer; every
+guest replaces its copy with the host's, so the phones cannot drift apart.
+
+A round ends when one player's health reaches zero, or when the three-minute
+clock runs out (highest health wins). Two round wins ends the match. After a
+round the host moves everyone on eight seconds later, or immediately if someone
+presses the button.
+
+Damage always comes from the weapon table on the host: a `fire` message carries
+the weapon id and what the shooter's camera saw, and the host looks up the
+damage itself. A phone cannot claim more damage than its gun does.
+
+## Weapons, loot and grenades
+
+`lib/game/weapons.dart` is the whole balance: damage, magazine, fire interval,
+reload time and sound per weapon, plus the grenade's blast damage and carry
+count. Head hits multiply by 1.5.
+
+Ammo and grenades are local to the phone that spends them; they are not part of
+the shared match. Health is shared, so a health pickup is applied by the host
+through a `heal` message.
+
+Loot (`lib/game/pickup.dart`) is deliberately local: each phone places its own
+pickups in its own camera frame on its own floor, and only that player collects
+them. There is no shared world position anywhere in the game.
+
+## Drawing the gun
+
+`lib/ui/widgets/weapon_view.dart` is a small 3D renderer. Each weapon is a list
+of boxes in gun space; the painter rotates them with the phone's roll and the
+recoil, projects them through a perspective camera, sorts the faces back to
+front and shades each face by its angle to a fixed light. It is a few hundred
+triangles of pure Dart, so there is no model to download and nothing to license,
+and it reads as an object rather than a sticker.
+
 ## Who decides a hit
 
 The shooter's phone measures the shot, the host applies it. That split keeps
@@ -121,7 +160,10 @@ even when the frame is dim. It is off by default.
 | `lib/detect/target_boxes.dart` | landmarks to boxes, pure and tested |
 | `lib/game/host_controller.dart` | the authority: applies shots, broadcasts |
 | `lib/net/lan_host.dart` | the server that lives in the host phone |
-| `lib/ui/game_view.dart` | camera, crosshair, HUD, debug panel |
+| `lib/ui/game_view.dart` | camera, crosshair, gun, HUD, loot, grenades |
+| `lib/game/weapons.dart` | damage, rate, magazine, reload, sounds |
+| `lib/game/pickup.dart` | loot placement and collection rules |
+| `lib/ui/widgets/weapon_view.dart` | the 3D gun renderer |
 
 ## Testing
 
