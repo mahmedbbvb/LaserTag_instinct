@@ -23,6 +23,25 @@ import 'widgets/target_band.dart';
 import 'widgets/tune_sheet.dart';
 import 'widgets/weapon_view.dart';
 
+/// A grenade in the air, or its blast once it lands.
+class _GrenadeFlight {
+  _GrenadeFlight(this.from, this.to);
+
+  final Offset from;
+  final Offset to;
+  final Stopwatch age = Stopwatch()..start();
+  bool exploded = false;
+
+  static const int flightMs = 700;
+  static const int blastMs = 700;
+
+  bool get gone => age.elapsedMilliseconds > flightMs + blastMs;
+  double get flightProgress =>
+      (age.elapsedMilliseconds / flightMs).clamp(0.0, 1.0);
+  double get blastProgress =>
+      ((age.elapsedMilliseconds - flightMs) / blastMs).clamp(0.0, 1.0);
+}
+
 /// A damage number that floats up from where the hit landed.
 class _DamageNumber {
   _DamageNumber(this.text, this.position, this.color);
@@ -76,6 +95,7 @@ class _GameViewState extends State<GameView>
 
   /// Loot lives on this phone only: each player finds their own pickups.
   final PickupField _loot = PickupField();
+  final List<_GrenadeFlight> _flights = <_GrenadeFlight>[];
   String? _aimedPickupId;
   final Stopwatch _pickupHold = Stopwatch();
 
@@ -185,12 +205,28 @@ class _GameViewState extends State<GameView>
       }
     }
     if (_tickLoot()) needsFrame = true;
+    if (_tickGrenades()) needsFrame = true;
     if (_sinceHit.isRunning && _sinceHit.elapsedMilliseconds > 700) {
       _sinceHit.stop();
       _sinceHit.reset();
       needsFrame = true;
     }
     if (needsFrame) setState(() {});
+  }
+
+  /// Returns true while a grenade is in the air or exploding.
+  bool _tickGrenades() {
+    if (_flights.isEmpty) return false;
+    for (final _GrenadeFlight flight in _flights) {
+      if (!flight.exploded &&
+          flight.age.elapsedMilliseconds >= _GrenadeFlight.flightMs) {
+        flight.exploded = true;
+        _sfx.playGrenade();
+        HapticFeedback.heavyImpact();
+      }
+    }
+    _flights.removeWhere((_GrenadeFlight flight) => flight.gone);
+    return true;
   }
 
   /// Returns true when the loot layer changed and the screen must repaint.
@@ -419,8 +455,15 @@ class _GameViewState extends State<GameView>
     final MatchState? state = controller.state;
     if (state == null || !state.isPlaying || _grenades <= 0) return;
     _grenades -= 1;
-    _sfx.playGrenade();
-    HapticFeedback.heavyImpact();
+    final PoseFrame? pose = controller.pose;
+    final TargetBox? box = pose?.torso ?? pose?.head;
+    _flights.add(
+      _GrenadeFlight(
+        const Offset(0.5, 0.98),
+        Offset(box?.centerX ?? 0.5, box?.centerY ?? 0.5),
+      ),
+    );
+    HapticFeedback.lightImpact();
     controller.throwGrenade();
     setState(() {});
   }
@@ -516,6 +559,7 @@ class _GameViewState extends State<GameView>
                           aimInside: aimInside,
                         ),
                         if (state.isPlaying) ..._lootWidgets(),
+                        ..._grenadeWidgets(),
                         if (state.isPlaying)
                           Positioned.fill(
                             child: IgnorePointer(
@@ -568,6 +612,56 @@ class _GameViewState extends State<GameView>
         );
       },
     );
+  }
+
+  List<Widget> _grenadeWidgets() {
+    return _flights.map((_GrenadeFlight flight) {
+      if (!flight.exploded) {
+        final double t = flight.flightProgress;
+        final double arc = math.sin(t * math.pi) * 0.16;
+        final Offset at = Offset(
+          flight.from.dx + (flight.to.dx - flight.from.dx) * t,
+          flight.from.dy + (flight.to.dy - flight.from.dy) * t - arc,
+        );
+        return Align(
+          alignment: Alignment(at.dx * 2 - 1, at.dy * 2 - 1),
+          child: IgnorePointer(
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF39414D),
+                border: Border.all(color: AppColors.warn, width: 1.5),
+              ),
+            ),
+          ),
+        );
+      }
+      final double t = flight.blastProgress;
+      return Align(
+        alignment: Alignment(flight.to.dx * 2 - 1, flight.to.dy * 2 - 1),
+        child: IgnorePointer(
+          child: Opacity(
+            opacity: (1 - t).clamp(0.0, 1.0),
+            child: Container(
+              width: 40 + 220 * t,
+              height: 40 + 220 * t,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: <Color>[
+                    AppColors.warn.withValues(alpha: 0.55),
+                    AppColors.danger.withValues(alpha: 0.25),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }).toList();
   }
 
   List<Widget> _lootWidgets() {
