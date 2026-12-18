@@ -52,6 +52,16 @@ with no internet after install.
 If `flutter run` complains about the Android toolchain, `flutter doctor` says
 what is missing (Android SDK, a JDK 17, USB debugging on the phone).
 
+To get an installable file instead of running from the computer:
+
+```bash
+flutter build apk --release          # build/app/outputs/flutter-apk/app-release.apk
+```
+
+Copy that APK to both phones and install it (allow "install unknown apps" for
+your file manager). The release build is signed with the debug key for now,
+which is fine for testing and not for the Play Store.
+
 ## Play
 
 1. Phone 1: **HOST A ROOM**. A 4-digit code appears.

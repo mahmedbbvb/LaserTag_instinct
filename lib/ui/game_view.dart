@@ -312,7 +312,18 @@ class _GameViewState extends State<GameView> {
                     ),
                   ),
                 ),
-                if (state.isPlaying && _trackingLost)
+                if (controller.link == LinkState.failed)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    top: 8,
+                    child: _warning(
+                      controller.errorMessage ??
+                          'The link to the other phone dropped. Leave and join again.',
+                      danger: true,
+                    ),
+                  )
+                else if (state.isPlaying && _trackingLost)
                   Positioned(
                     left: 12,
                     right: 12,
@@ -374,17 +385,22 @@ class _GameViewState extends State<GameView> {
     );
   }
 
-  Widget _warning(String text) {
+  Widget _warning(String text, {bool danger = false}) {
+    final Color tint = danger ? AppColors.danger : AppColors.warn;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.warn.withValues(alpha: 0.16),
+        color: tint.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.warn.withValues(alpha: 0.5)),
+        border: Border.all(color: tint.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.wb_sunny_outlined, size: 16, color: AppColors.warn),
+          Icon(
+            danger ? Icons.link_off : Icons.wb_sunny_outlined,
+            size: 16,
+            color: tint,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -570,7 +586,8 @@ class _GameViewState extends State<GameView> {
   }
 
   Widget _fireButton(MatchState state) {
-    final bool enabled = state.isPlaying;
+    final bool enabled =
+        state.isPlaying && controller.link != LinkState.failed;
     return SizedBox(
       width: 92,
       height: 92,
