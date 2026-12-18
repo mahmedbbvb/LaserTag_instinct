@@ -3,25 +3,39 @@ import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../audio/sfx.dart';
 import '../camera/pose_source.dart';
-import '../detect/hit_test.dart';
 import '../detect/marker_detector.dart';
 import '../detect/pose_frame.dart';
 import '../game/game_config.dart';
 import '../game/game_controller.dart';
 import '../game/match_state.dart';
+import '../game/weapons.dart';
+import 'strings.dart';
 import 'theme.dart';
-import 'widgets/health_bar.dart';
 import 'widgets/pose_overlay.dart';
 import 'widgets/target_band.dart';
 import 'widgets/tune_sheet.dart';
+import 'widgets/weapon_view.dart';
 
-/// The playing screen: camera preview, crosshair, health, hit log and the
-/// debug readout used to tune detection on real phones.
+/// A damage number that floats up from where the hit landed.
+class _DamageNumber {
+  _DamageNumber(this.text, this.position, this.color);
+
+  final String text;
+  final Offset position; // normalised 0..1 in the camera frame
+  final Color color;
+  final Stopwatch age = Stopwatch()..start();
+
+  bool get dead => age.elapsedMilliseconds > 900;
+  double get progress => (age.elapsedMilliseconds / 900).clamp(0.0, 1.0);
+}
+
+/// The playing screen: camera, crosshair, gun in hand, and the HUD.
 class GameView extends StatefulWidget {
   const GameView({super.key, required this.controller, required this.onExit});
 
@@ -32,21 +46,30 @@ class GameView extends StatefulWidget {
   State<GameView> createState() => _GameViewState();
 }
 
-class _GameViewState extends State<GameView> {
+class _GameViewState extends State<GameView> with TickerProviderStateMixin {
   final Sfx _sfx = Sfx();
 
   CameraController? _camera;
   PoseSource? _source;
   StreamSubscription<AccelerometerEvent>? _accelerometer;
-  Timer? _flashTimer;
-  Timer? _watchdog;
+  Ticker? _ticker;
 
   String? _cameraError;
   bool _startingCamera = true;
-  double _tilt = 0;
-  Color? _flash;
-  bool _debugExpanded = true;
+  double _roll = 0;
+  double _recoil = 0;
+  bool _aiming = false;
   bool _roundEndSoundPlayed = false;
+
+  final List<_DamageNumber> _damageNumbers = <_DamageNumber>[];
+  final Stopwatch _sinceHit = Stopwatch();
+
+  int _ammo = 0;
+  bool _reloading = false;
+  final Stopwatch _reloadClock = Stopwatch();
+  final Stopwatch _sinceShot = Stopwatch()..start();
+  int _grenades = WeaponSpec.grenadeCarry;
+  int _roundLoaded = -1;
 
   GameController get controller => widget.controller;
 
@@ -54,16 +77,14 @@ class _GameViewState extends State<GameView> {
   void initState() {
     super.initState();
     controller.onFeedback = _onFeedback;
-    controller.onTrigger = _sfx.playFire;
+    controller.onTrigger = _onTrigger;
     _sfx.init();
     _accelerometer = accelerometerEventStream().listen((AccelerometerEvent event) {
-      final double tilt = math.atan2(event.x, event.y) * 180 / math.pi;
+      final double roll = math.atan2(event.x, event.y);
       if (!mounted) return;
-      setState(() => _tilt = tilt);
+      setState(() => _roll = roll.clamp(-1.2, 1.2) / 1.2);
     });
-    _watchdog = Timer.periodic(const Duration(milliseconds: 600), (_) {
-      if (mounted) setState(() {});
-    });
+    _ticker = createTicker(_onTick)..start();
     _initCamera();
   }
 
@@ -71,8 +92,7 @@ class _GameViewState extends State<GameView> {
   void dispose() {
     controller.onFeedback = null;
     controller.onTrigger = null;
-    _flashTimer?.cancel();
-    _watchdog?.cancel();
+    _ticker?.dispose();
     _accelerometer?.cancel();
     _source?.stop();
     _source?.dispose();
@@ -80,6 +100,43 @@ class _GameViewState extends State<GameView> {
     _sfx.dispose();
     super.dispose();
   }
+
+  void _onTick(Duration _) {
+    if (!mounted) return;
+    bool needsFrame = false;
+    if (_recoil > 0) {
+      _recoil = math.max(0, _recoil - 0.09);
+      needsFrame = true;
+    }
+    if (_damageNumbers.isNotEmpty) {
+      _damageNumbers.removeWhere((_DamageNumber n) => n.dead);
+      needsFrame = true;
+    }
+    if (_reloading) {
+      final WeaponSpec weapon = _myWeapon;
+      if (_reloadClock.elapsed >= weapon.reloadTime) {
+        _reloading = false;
+        _ammo = weapon.magazine;
+        setState(() {});
+      } else {
+        needsFrame = true;
+      }
+    }
+    if (_sinceHit.isRunning && _sinceHit.elapsedMilliseconds > 700) {
+      _sinceHit.stop();
+      _sinceHit.reset();
+      needsFrame = true;
+    }
+    if (needsFrame) setState(() {});
+  }
+
+  PlayerScore? get _me {
+    final MatchState? state = controller.state;
+    if (state == null) return null;
+    return state.players[controller.myId];
+  }
+
+  WeaponSpec get _myWeapon => WeaponSpec.byId(_me?.weaponId);
 
   Future<void> _initCamera() async {
     try {
@@ -122,7 +179,9 @@ class _GameViewState extends State<GameView> {
     } on CameraException catch (e) {
       if (mounted) {
         setState(() {
-          _cameraError = e.description ?? 'Camera error: ${e.code}';
+          _cameraError = e.code == 'CameraAccessDenied'
+              ? Ar.cameraPermission
+              : (e.description ?? 'Camera error: ${e.code}');
           _startingCamera = false;
         });
       }
@@ -145,47 +204,93 @@ class _GameViewState extends State<GameView> {
     );
   }
 
-  void _onFeedback(ShotFeedback feedback) {
-    if (!mounted) return;
-    if (feedback.hit) {
-      _sfx.playHit();
-      HapticFeedback.heavyImpact();
-      _showFlash(AppColors.good.withValues(alpha: 0.28));
-    } else {
-      _sfx.playMiss();
-      HapticFeedback.selectionClick();
-      _showFlash(AppColors.danger.withValues(alpha: 0.22));
-    }
+  void _onTrigger() {
+    _sfx.playWeapon(_myWeapon.id);
   }
 
-  void _showFlash(Color color) {
-    setState(() => _flash = color);
-    _flashTimer?.cancel();
-    _flashTimer = Timer(const Duration(milliseconds: 220), () {
-      if (mounted) setState(() => _flash = null);
-    });
+  void _onFeedback(ShotFeedback feedback) {
+    if (!mounted) return;
+    final bool onMe = feedback.targetId == controller.myId && feedback.hit;
+
+    if (feedback.hit && feedback.byMe) {
+      _sfx.playHit();
+      HapticFeedback.mediumImpact();
+      final PoseFrame? pose = controller.pose;
+      final TargetBox? box = pose?.head ?? pose?.torso;
+      _damageNumbers.add(
+        _DamageNumber(
+          '${feedback.damage}',
+          Offset(box?.centerX ?? 0.5, (box?.centerY ?? 0.45) - 0.05),
+          Colors.white,
+        ),
+      );
+    } else if (feedback.hit && onMe) {
+      _sfx.playHit();
+      HapticFeedback.heavyImpact();
+      _sinceHit
+        ..reset()
+        ..start();
+    } else if (feedback.byMe) {
+      _sfx.playMiss();
+      HapticFeedback.selectionClick();
+    }
+    setState(() {});
+  }
+
+  void _startReload() {
+    final WeaponSpec weapon = _myWeapon;
+    if (_reloading || _ammo == weapon.magazine) return;
+    _reloading = true;
+    _reloadClock
+      ..reset()
+      ..start();
+    _sfx.playReload();
+    setState(() {});
   }
 
   void _fire() {
-    if (!controller.isHost) {
-      // The guest sends the shot to the host; the sound plays on trigger.
-    } else {
-      _sfx.playFire();
+    final MatchState? state = controller.state;
+    if (state == null || !state.isPlaying) return;
+    if (_reloading) return;
+    final WeaponSpec weapon = _myWeapon;
+    if (_sinceShot.elapsed < weapon.fireInterval) return;
+    if (_ammo <= 0) {
+      _startReload();
+      return;
     }
+    _sinceShot
+      ..reset()
+      ..start();
+    _ammo -= 1;
+    _recoil = 1;
+    if (controller.isHost) _sfx.playWeapon(weapon.id);
     controller.fire();
+    if (_ammo == 0) _startReload();
+    setState(() {});
   }
 
-  bool get _trackingLost {
-    final DateTime? last = controller.lastPoseAt;
-    if (last == null) return true;
-    return DateTime.now().difference(last) > const Duration(milliseconds: 2500);
+  void _throwGrenade() {
+    final MatchState? state = controller.state;
+    if (state == null || !state.isPlaying || _grenades <= 0) return;
+    _grenades -= 1;
+    _sfx.playGrenade();
+    HapticFeedback.heavyImpact();
+    controller.throwGrenade();
+    setState(() {});
+  }
+
+  void _syncRoundState(MatchState state) {
+    if (state.isPlaying && state.round != _roundLoaded) {
+      _roundLoaded = state.round;
+      _ammo = _myWeapon.magazine;
+      _grenades = WeaponSpec.grenadeCarry;
+      _reloading = false;
+      _reloadClock.reset();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // The tune sheet replaces the settings object, so hand the new one to the
-    // detector on every rebuild; otherwise the sliders would only affect the
-    // hit test and not what the camera is looking for.
     _source?.settings = controller.settings;
     return ListenableBuilder(
       listenable: controller,
@@ -196,6 +301,7 @@ class _GameViewState extends State<GameView> {
             body: Center(child: CircularProgressIndicator()),
           );
         }
+        _syncRoundState(state);
         if (state.isOver && !_roundEndSoundPlayed) {
           _roundEndSoundPlayed = true;
           _sfx.playRoundEnd();
@@ -204,89 +310,40 @@ class _GameViewState extends State<GameView> {
           _roundEndSoundPlayed = false;
         }
 
+        final bool taggedOut = (_me?.health ?? 1) <= 0;
         return Scaffold(
-          body: SafeArea(
-            child: Stack(
-              children: <Widget>[
-                Column(
-                  children: <Widget>[
-                    _header(state),
-                    Expanded(child: _cameraArea(state)),
-                    if (controller.settings.useMarkerFallback) const TargetBand(),
-                    _bottomBar(state),
-                  ],
-                ),
-                if (state.isOver) _roundOverOverlay(state),
-              ],
-            ),
+          backgroundColor: Colors.black,
+          body: Stack(
+            children: <Widget>[
+              Column(
+                children: <Widget>[
+                  Expanded(child: _stage(state)),
+                  if (controller.settings.useMarkerFallback) const TargetBand(),
+                ],
+              ),
+              _topHud(state),
+              _killFeed(state),
+              _leftHealth(state),
+              _bottomHud(state),
+              if (taggedOut && !state.isOver) _taggedOutOverlay(),
+              if (state.isOver) _resultOverlay(state),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _header(MatchState state) {
-    final PlayerScore? mine = state.players[controller.myId];
-    final List<String> others = state.othersOf(controller.myId);
-    final PlayerScore? theirs =
-        others.isEmpty ? null : state.players[others.first];
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      child: Row(
-        children: <Widget>[
-          HealthBar(
-            name: mine?.name ?? 'You',
-            health: mine?.health ?? GameConfig.maxHealth,
-            isMe: true,
-          ),
-          const Spacer(),
-          Column(
-            children: <Widget>[
-              Text(
-                'ROUND ${state.round}',
-                style: const TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 1.6,
-                  color: AppColors.textDim,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                controller.pingMs >= 0 ? '${controller.pingMs} ms' : '--',
-                style: kMono.copyWith(color: AppColors.accentAlt),
-              ),
-            ],
-          ),
-          const Spacer(),
-          HealthBar(
-            name: theirs?.name ?? 'Opponent',
-            health: theirs?.health ?? GameConfig.maxHealth,
-            alignEnd: true,
-          ),
-          IconButton(
-            onPressed: widget.onExit,
-            icon: const Icon(Icons.close, size: 20),
-            color: AppColors.textDim,
-            tooltip: 'Leave the game',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _cameraArea(MatchState state) {
-    if (_cameraError != null) {
-      return _cameraProblem(_cameraError!);
-    }
+  Widget _stage(MatchState state) {
+    if (_cameraError != null) return _cameraProblem(_cameraError!);
     if (_startingCamera || _camera == null || _source == null) {
       return const Center(child: CircularProgressIndicator());
     }
-
     final CameraController camera = _camera!;
     final PoseSource source = _source!;
     final double previewAspect = camera.value.aspectRatio;
-    final double uprightAspect = source.swapsAxes ? 1 / previewAspect : previewAspect;
+    final double uprightAspect =
+        source.swapsAxes ? 1 / previewAspect : previewAspect;
 
     return ValueListenableBuilder<PoseFrame?>(
       valueListenable: source.pose,
@@ -296,6 +353,7 @@ class _GameViewState extends State<GameView> {
           builder: (BuildContext context, DetectionResult? marker, Widget? _) {
             final bool aimInside = controller.assessNow().hit;
             return Stack(
+              fit: StackFit.expand,
               children: <Widget>[
                 Center(
                   child: AspectRatio(
@@ -310,8 +368,20 @@ class _GameViewState extends State<GameView> {
                           markerFallback: controller.settings.useMarkerFallback,
                           aimInside: aimInside,
                         ),
-                        if (_flash != null)
-                          ColoredBox(color: _flash!),
+                        if (state.isPlaying)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: WeaponView(
+                                weaponId: _me?.weaponId ?? 'pistol',
+                                recoil: _recoil,
+                                sway: _roll,
+                                aiming: _aiming,
+                              ),
+                            ),
+                          ),
+                        ..._damageNumbers.map(_damageNumberWidget),
+                        if (_sinceHit.isRunning)
+                          Positioned.fill(child: IgnorePointer(child: _redEdges())),
                       ],
                     ),
                   ),
@@ -322,8 +392,7 @@ class _GameViewState extends State<GameView> {
                     right: 12,
                     top: 8,
                     child: _warning(
-                      controller.errorMessage ??
-                          'The link to the other phone dropped. Leave and join again.',
+                      controller.errorMessage ?? Ar.linkLost,
                       danger: true,
                     ),
                   )
@@ -331,25 +400,504 @@ class _GameViewState extends State<GameView> {
                   Positioned(
                     left: 12,
                     right: 12,
-                    top: 8,
+                    bottom: 10,
                     child: _warning(
                       controller.settings.useMarkerFallback
-                          ? 'No magenta marker in view. Point at the other phone, or move to better light.'
-                          : 'No body detected. Move to better light, step back, or turn on the colour fallback.',
+                          ? 'Point at the other phone, or move to better light.'
+                          : Ar.trackingLost,
                     ),
-                  ),
-                if (controller.lastShot != null)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 10,
-                    child: Center(child: _shotBadge(controller.lastShot!)),
                   ),
               ],
             );
           },
         );
       },
+    );
+  }
+
+  Widget _damageNumberWidget(_DamageNumber number) {
+    final double t = number.progress;
+    return Align(
+      alignment: Alignment(
+        number.position.dx * 2 - 1,
+        number.position.dy * 2 - 1 - t * 0.35,
+      ),
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: (1 - t).clamp(0.0, 1.0),
+          child: Text(
+            number.text,
+            style: TextStyle(
+              fontSize: 40 + 10 * (1 - t),
+              fontWeight: FontWeight.w900,
+              color: number.color,
+              height: 1,
+              shadows: const <Shadow>[
+                Shadow(offset: Offset(2, 2), blurRadius: 0, color: Colors.black),
+                Shadow(offset: Offset(-2, -2), blurRadius: 0, color: Colors.black),
+                Shadow(offset: Offset(0, 2), blurRadius: 0, color: Colors.black),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _redEdges() {
+    final double t = 1 - (_sinceHit.elapsedMilliseconds / 700).clamp(0.0, 1.0);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          radius: 1.05,
+          colors: <Color>[
+            Colors.transparent,
+            AppColors.danger.withValues(alpha: 0.55 * t),
+          ],
+          stops: const <double>[0.55, 1.0],
+        ),
+      ),
+    );
+  }
+
+  Widget _topHud(MatchState state) {
+    final int elapsed = state.roundStartedAtMs == null
+        ? 0
+        : (DateTime.now().millisecondsSinceEpoch - state.roundStartedAtMs!) ~/ 1000;
+    final int remaining = (GameConfig.roundSeconds - elapsed).clamp(0, GameConfig.roundSeconds);
+    final String clock =
+        '${(remaining ~/ 60).toString().padLeft(2, '0')}:${(remaining % 60).toString().padLeft(2, '0')}';
+    final WeaponSpec weapon = _myWeapon;
+    final bool empty = _ammo <= 0;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  clock,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                Text(
+                  'ROUND ${state.round} · ${Ar.freeForAll}',
+                  style: kMono.copyWith(fontSize: 10),
+                ),
+              ],
+            ),
+            const Spacer(),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(
+                  '$_ammo/${weapon.magazine}',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: empty ? AppColors.danger : Colors.white,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+                Text(
+                  weapon.name,
+                  style: kMono.copyWith(fontSize: 10),
+                ),
+              ],
+            ),
+            IconButton(
+              onPressed: () => showTuneSheet(context, controller),
+              icon: const Icon(Icons.tune, size: 18),
+              color: AppColors.textDim,
+              tooltip: 'Tune',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _killFeed(MatchState state) {
+    if (state.killFeed.isEmpty) return const SizedBox.shrink();
+    final KillRecord kill = state.killFeed.last;
+    final int age = DateTime.now().millisecondsSinceEpoch - kill.atMs;
+    if (age > 4500) return const SizedBox.shrink();
+    final String killer = state.players[kill.killer]?.name ?? '?';
+    final String victim = state.players[kill.victim]?.name ?? '?';
+    final bool mine = kill.killer == controller.myId;
+
+    return Positioned(
+      top: 74,
+      left: 0,
+      right: 0,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.good.withValues(alpha: 0.6)),
+          ),
+          child: Text(
+            '$killer ${Ar.taggedVerb} $victim',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+              color: mine ? AppColors.good : Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _leftHealth(MatchState state) {
+    final PlayerScore? me = _me;
+    final int health = me?.health ?? GameConfig.maxHealth;
+    final double ratio = (health / GameConfig.maxHealth).clamp(0.0, 1.0);
+    final Color color = ratio > 0.5
+        ? AppColors.good
+        : ratio > 0.25
+            ? AppColors.warn
+            : AppColors.danger;
+
+    return Positioned(
+      left: 14,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              '$health',
+              style: TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w900,
+                color: color,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: 6,
+              height: 96,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: ratio,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomHud(MatchState state) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              _grenadeButton(state),
+              const Spacer(),
+              _ringButton(
+                label: Ar.aim,
+                active: _aiming,
+                onTapDown: () => setState(() => _aiming = true),
+                onTapUp: () => setState(() => _aiming = false),
+                icon: Icons.center_focus_weak,
+              ),
+              const SizedBox(width: 14),
+              _fireRing(state),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _grenadeButton(MatchState state) {
+    final bool enabled = state.isPlaying && _grenades > 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Material(
+          color: enabled ? AppColors.surface : AppColors.surfaceHigh,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: enabled ? _throwGrenade : null,
+            child: SizedBox(
+              width: 62,
+              height: 62,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    Icons.blur_circular,
+                    size: 20,
+                    color: enabled ? AppColors.warn : AppColors.textDim,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$_grenades',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: enabled ? Colors.white : AppColors.textDim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(Ar.grenade, style: kMono.copyWith(fontSize: 9)),
+      ],
+    );
+  }
+
+  Widget _ringButton({
+    required String label,
+    required bool active,
+    required VoidCallback onTapDown,
+    required VoidCallback onTapUp,
+    required IconData icon,
+  }) {
+    return GestureDetector(
+      onTapDown: (_) => onTapDown(),
+      onTapUp: (_) => onTapUp(),
+      onTapCancel: onTapUp,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 66,
+            height: 66,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: active
+                  ? AppColors.accentAlt.withValues(alpha: 0.22)
+                  : Colors.black.withValues(alpha: 0.45),
+              border: Border.all(
+                color: active ? AppColors.accentAlt : AppColors.line,
+                width: 1.6,
+              ),
+            ),
+            child: Icon(icon, size: 24, color: Colors.white),
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: kMono.copyWith(fontSize: 9)),
+        ],
+      ),
+    );
+  }
+
+  Widget _fireRing(MatchState state) {
+    final bool enabled = state.isPlaying && controller.link != LinkState.failed;
+    final double progress = _reloading
+        ? (_reloadClock.elapsedMilliseconds / _myWeapon.reloadTime.inMilliseconds)
+            .clamp(0.0, 1.0)
+        : 0;
+
+    return GestureDetector(
+      onTap: enabled ? _fire : null,
+      onLongPressStart: enabled ? (_) => _fire() : null,
+      child: SizedBox(
+        width: 96,
+        height: 96,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 96,
+              height: 96,
+              child: CircularProgressIndicator(
+                value: _reloading ? progress : 0,
+                strokeWidth: 4,
+                backgroundColor: Colors.black.withValues(alpha: 0.45),
+                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.warn),
+              ),
+            ),
+            Container(
+              width: 78,
+              height: 78,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: enabled
+                    ? (_reloading ? AppColors.surfaceHigh : AppColors.accent)
+                    : AppColors.surfaceHigh,
+              ),
+              child: Center(
+                child: Text(
+                  _reloading ? Ar.reloading : (_ammo <= 0 ? Ar.noAmmo : Ar.fire),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: _reloading || _ammo <= 0 ? 11 : 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.6,
+                    color: enabled ? Colors.white : AppColors.textDim,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _taggedOutOverlay() {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Container(
+          color: AppColors.danger.withValues(alpha: 0.55),
+          alignment: Alignment.center,
+          child: Text(
+            Ar.tagged,
+            style: const TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 6,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _resultOverlay(MatchState state) {
+    final bool matchOver = state.isMatchOver;
+    final bool iWonRound = state.roundWinnerId == controller.myId;
+    final bool iWonMatch = state.matchWinnerId == controller.myId;
+    final List<MapEntry<String, PlayerScore>> table = state.standings();
+
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.88),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+            child: Column(
+              children: <Widget>[
+                Text(
+                  matchOver
+                      ? (iWonMatch ? Ar.matchWon : Ar.matchLost)
+                      : (iWonRound ? Ar.roundWon : Ar.roundLost),
+                  style: TextStyle(
+                    fontSize: 13,
+                    letterSpacing: 3,
+                    color: (matchOver ? iWonMatch : iWonRound)
+                        ? AppColors.good
+                        : AppColors.danger,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  matchOver
+                      ? (state.players[state.matchWinnerId ?? '']?.name ?? '')
+                      : 'ROUND ${state.round} · ${state.roundsToWin} to win',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: table.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final MapEntry<String, PlayerScore> entry = table[index];
+                      final bool isMe = entry.key == controller.myId;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: isMe
+                              ? AppColors.accent.withValues(alpha: 0.14)
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isMe ? AppColors.accent : AppColors.line,
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            SizedBox(
+                              width: 26,
+                              child: Text(
+                                '${index + 1}',
+                                style: kMono.copyWith(color: AppColors.textDim),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                isMe ? '${entry.value.name} (${Ar.you})' : entry.value.name,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${entry.value.roundsWon}W · ${entry.value.hits}H',
+                              style: kMono,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (matchOver) ...<Widget>[
+                  FilledButton(
+                    onPressed: controller.requestRematch,
+                    child: Text(Ar.rematch),
+                  ),
+                  const SizedBox(height: 10),
+                ] else ...<Widget>[
+                  FilledButton(
+                    onPressed: controller.requestNextRound,
+                    child: Text(Ar.nextRound),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                OutlinedButton(
+                  onPressed: widget.onExit,
+                  child: Text(Ar.leave),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -362,15 +910,16 @@ class _GameViewState extends State<GameView> {
           children: <Widget>[
             const Icon(Icons.videocam_off_outlined, color: AppColors.warn, size: 34),
             const SizedBox(height: 12),
-            const Text(
-              'The camera did not start',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            Text(
+              Ar.noCamera,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: AppColors.textDim),
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(fontSize: 12, color: AppColors.textDim, height: 1.6),
             ),
             const SizedBox(height: 16),
             OutlinedButton(
@@ -394,9 +943,9 @@ class _GameViewState extends State<GameView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.16),
+        color: tint.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: tint.withValues(alpha: 0.5)),
+        border: Border.all(color: tint.withValues(alpha: 0.55)),
       ),
       child: Row(
         children: <Widget>[
@@ -417,257 +966,9 @@ class _GameViewState extends State<GameView> {
     );
   }
 
-  Widget _shotBadge(ShotAssessment shot) {
-    final bool hit = shot.hit;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: (hit ? AppColors.good : AppColors.danger).withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: (hit ? AppColors.good : AppColors.danger).withValues(alpha: 0.6),
-        ),
-      ),
-      child: Text(
-        hit ? 'HIT · ${shot.matched}' : 'MISS · ${shot.reason}',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: hit ? AppColors.good : AppColors.danger,
-        ),
-      ),
-    );
-  }
-
-  Widget _bottomBar(MatchState state) {
-    final PoseSource? source = _source;
-    final PoseFrame? pose = source?.pose.value;
-    final ShotAssessment preview = controller.assessNow();
-    final double fps = source?.framesPerSecond.value ?? 0;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.line)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    _hitLog(state),
-                    if (_debugExpanded) ...<Widget>[
-                      const SizedBox(height: 8),
-                      _debugReadout(pose, preview, fps),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              _fireButton(state),
-            ],
-          ),
-          Row(
-            children: <Widget>[
-              TextButton(
-                onPressed: () => setState(() => _debugExpanded = !_debugExpanded),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(60, 28),
-                  alignment: Alignment.centerLeft,
-                ),
-                child: Text(
-                  _debugExpanded ? 'HIDE DEBUG' : 'SHOW DEBUG',
-                  style: kMono.copyWith(color: AppColors.textDim, fontSize: 10),
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => showTuneSheet(context, controller),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(50, 28),
-                ),
-                child: Text(
-                  'TUNE',
-                  style: kMono.copyWith(color: AppColors.accentAlt, fontSize: 10),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _hitLog(MatchState state) {
-    final List<ShotRecord> recent = state.log.length > 3
-        ? state.log.sublist(state.log.length - 3)
-        : state.log;
-    if (recent.isEmpty) {
-      return const Text(
-        'No shots yet',
-        style: TextStyle(fontSize: 11, color: AppColors.textDim),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: recent.map((ShotRecord record) {
-        final String shooter =
-            state.players[record.shooter]?.name ?? record.shooter;
-        final String target =
-            state.players[record.target]?.name ?? record.target;
-        return Text(
-          record.hit
-              ? '$shooter hit $target · ${record.damage} dmg · ${record.matched}'
-              : '$shooter missed $target',
-          style: kMono.copyWith(
-            color: record.hit ? AppColors.good : AppColors.textDim,
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _debugReadout(PoseFrame? pose, ShotAssessment preview, double fps) {
-    final PoseSource? source = _source;
-    final DetectionResult marker =
-        source?.marker.value ?? const DetectionResult.none();
-    final String poseLine = pose == null
-        ? 'pose: --'
-        : pose.poseFound
-            ? 'pose: found  conf ${pose.confidence.toStringAsFixed(2)}  '
-                'gate ${controller.settings.poseGate.toStringAsFixed(2)}'
-                '${pose.usedFallbackTorso ? '  FALLBACK BOX' : ''}'
-            : 'pose: none in view';
-    final String boxLine = pose == null
-        ? 'boxes: --'
-        : 'head ${_boxText(pose.head)}  torso ${_boxText(pose.torso)}';
-    final String aimLine =
-        'aim: ${preview.hit ? 'HIT READY (${preview.matched})' : 'no hit (${preview.reason})'}';
-    final String perfLine =
-        'model ${pose?.inferenceMs ?? 0} ms · det ${fps.toStringAsFixed(0)} fps · '
-        'ping ${controller.pingMs >= 0 ? '${controller.pingMs} ms' : '--'} · '
-        'tilt ${_tilt.toStringAsFixed(0)}°';
-    final String modeLine = controller.settings.useMarkerFallback
-        ? 'mode: colour marker · found ${marker.found} · conf ${marker.confidence.toStringAsFixed(2)} · '
-            'dist ${marker.distanceFromCenter.toStringAsFixed(2)}'
-        : 'mode: pose · ${controller.link.name}';
-
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(modeLine, style: kMono),
-          Text(poseLine, style: kMono),
-          Text(boxLine, style: kMono),
-          Text(aimLine, style: kMono.copyWith(color: AppColors.accentAlt)),
-          Text(perfLine, style: kMono),
-        ],
-      ),
-    );
-  }
-
-  String _boxText(TargetBox? box) {
-    if (box == null) return '--';
-    return '${box.left.toStringAsFixed(2)},${box.top.toStringAsFixed(2)}>'
-        '${box.right.toStringAsFixed(2)},${box.bottom.toStringAsFixed(2)}';
-  }
-
-  Widget _fireButton(MatchState state) {
-    final bool enabled =
-        state.isPlaying && controller.link != LinkState.failed;
-    return SizedBox(
-      width: 92,
-      height: 92,
-      child: Material(
-        color: enabled ? AppColors.accent : AppColors.surfaceHigh,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: enabled ? _fire : null,
-          child: Center(
-            child: Text(
-              'FIRE',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
-                color: enabled ? Colors.white : AppColors.textDim,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _roundOverOverlay(MatchState state) {
-    final bool iWon = state.roundWinnerId == controller.myId;
-    final String winnerName =
-        state.players[state.roundWinnerId ?? '']?.name ?? 'Nobody';
-    return Positioned.fill(
-      child: ColoredBox(
-        color: AppColors.background.withValues(alpha: 0.82),
-        child: Center(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 28),
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  iWon ? 'ROUND WON' : 'ROUND LOST',
-                  style: TextStyle(
-                    fontSize: 12,
-                    letterSpacing: 2.4,
-                    color: iWon ? AppColors.good : AppColors.danger,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  iWon ? 'You win round ${state.round}' : '$winnerName wins round ${state.round}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: controller.requestRematch,
-                  child: const Text('REMATCH'),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: widget.onExit,
-                  child: const Text('LEAVE'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+  bool get _trackingLost {
+    final DateTime? last = controller.lastPoseAt;
+    if (last == null) return true;
+    return DateTime.now().difference(last) > const Duration(milliseconds: 2500);
   }
 }
