@@ -2,8 +2,9 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../game/game_config.dart';
+import 'help_screen.dart';
 import 'host_screen.dart';
+import 'strings.dart';
 import 'join_screen.dart';
 import 'theme.dart';
 
@@ -77,7 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Two phones. One room. No internet.',
+                Ar.tagline,
+                textDirection: TextDirection.rtl,
                 style: TextStyle(fontSize: 13, color: AppColors.textDim),
               ),
               const SizedBox(height: 26),
@@ -92,35 +94,47 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     const Text(
-                      'HOW A ROUND WORKS',
+                      Ar.howItWorks,
+                      textDirection: TextDirection.rtl,
                       style: TextStyle(
                         fontSize: 10,
-                        letterSpacing: 2.2,
+                        letterSpacing: 1.4,
                         color: AppColors.textDim,
                       ),
                     ),
                     const SizedBox(height: 10),
-                    _rule('1', 'One phone taps HOST, the other taps JOIN on the same wifi.'),
-                    _rule('2', 'Hold your phone at chest height, camera pointed at the other player.'),
-                    _rule('3', 'Put the crosshair on their head or body and tap FIRE.'),
-                    _rule('4', '${GameConfig.hitsToKill} hits ends the round. Stand in one place and turn to aim, do not walk around.'),
+                    _rule('1', Ar.rule1),
+                    _rule('2', Ar.rule2),
+                    _rule('3', Ar.rule3),
+                    _rule('4', Ar.rule4),
                   ],
                 ),
               ),
               const Spacer(),
               FilledButton(
                 onPressed: _host,
-                child: const Text('HOST A ROOM'),
+                child: const Text(Ar.host),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _join,
-                child: const Text('JOIN A ROOM'),
+                child: const Text(Ar.join),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => const HelpScreen(),
+                  ),
+                ),
+                child: Text(
+                  Ar.help,
+                  style: const TextStyle(fontSize: 12, color: AppColors.textDim),
+                ),
+              ),
               const Center(
                 child: Text(
-                  'version 1.0 · local network only',
+                  'v1.0 · شبكة محلية فقط',
                   style: TextStyle(fontSize: 11, color: AppColors.textDim),
                 ),
               ),
@@ -147,7 +161,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 12.5, height: 1.35),
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12.5, height: 1.5),
             ),
           ),
         ],
