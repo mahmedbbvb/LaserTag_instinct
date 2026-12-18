@@ -125,10 +125,13 @@ even when the frame is dim. It is off by default.
 
 ## Testing
 
-`flutter test` covers the pure logic: box geometry, the hit rule including the
-weak-landmark fallback, the colour detector on synthetic YUV frames (both
-plane layouts), the message round trip and the damage/round rules.
+`flutter test` covers the pure logic (box geometry, the hit rule including the
+weak-landmark fallback, the colour detector on synthetic YUV frames in both
+plane layouts, the message round trip, the damage/round rules) and the link
+itself: `test/controllers_test.dart` runs a real `LanHost` and a real
+`ClientController` over loopback, joins, starts a round, fires, and asserts both
+sides agree on health, log and winner.
 
 Not covered by tests, because it needs two real phones: the camera pipeline,
-ML Kit itself, the wifi link, and how the game feels to aim. That is what the
-debug panel on the game screen is for.
+ML Kit on a real scene, the wifi link between physical devices, and how the
+game feels to aim. That is what the debug panel on the game screen is for.

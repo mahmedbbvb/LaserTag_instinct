@@ -127,7 +127,7 @@ lib/
     pose_source.dart         camera stream -> ML Kit -> PoseFrame
   audio/sfx.dart             four sounds, one player each
   ui/                        home, host, join, game view, widgets
-test/                        31 unit tests, no device needed
+test/                        37 tests, no device needed
 ```
 
 More detail, including the message format, is in `docs/ARCHITECTURE.md`.
@@ -136,13 +136,17 @@ More detail, including the message format, is in `docs/ARCHITECTURE.md`.
 
 ```bash
 flutter analyze     # no issues
-flutter test        # 31 tests: hit geometry, colour detector, protocol, match rules
+flutter test        # 37 tests: hit geometry, colour detector, protocol, match rules, real sockets
 ```
 
-The tests cover the parts that are pure logic: box building, the hit rule, the
-colour detector on synthetic YUV frames, the message round trip and the damage
-rules. What they cannot cover is the camera, ML Kit and the wifi link between
-two real phones, which is what the debug panel is for.
+The tests cover box building, the hit rule, the colour detector on synthetic YUV
+frames, the message round trip and the damage rules. `test/controllers_test.dart`
+goes further: it starts a real host server and a real guest client over the
+loopback interface, joins, starts a round, fires, and checks that both phones
+end up with the same health, hit log and winner.
+
+What they cannot cover is the camera, ML Kit on a real scene, and the wifi link
+between two physical phones. That is what the debug panel is for.
 
 ## Note for newer Flutter SDKs
 
