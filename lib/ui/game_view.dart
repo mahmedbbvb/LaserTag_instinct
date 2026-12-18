@@ -154,9 +154,18 @@ class _GameViewState extends State<GameView>
     super.dispose();
   }
 
+  int _lastClockSecond = -1;
+
   void _onTick(Duration _) {
     if (!mounted) return;
     bool needsFrame = false;
+    // The match clock and the loot both need a rebuild even when nothing else
+    // is animating.
+    final int second = DateTime.now().second;
+    if (second != _lastClockSecond) {
+      _lastClockSecond = second;
+      needsFrame = true;
+    }
     if (_recoil > 0) {
       _recoil = math.max(0, _recoil - 0.09);
       needsFrame = true;
@@ -175,7 +184,7 @@ class _GameViewState extends State<GameView>
         needsFrame = true;
       }
     }
-    _tickLoot();
+    if (_tickLoot()) needsFrame = true;
     if (_sinceHit.isRunning && _sinceHit.elapsedMilliseconds > 700) {
       _sinceHit.stop();
       _sinceHit.reset();
@@ -184,32 +193,45 @@ class _GameViewState extends State<GameView>
     if (needsFrame) setState(() {});
   }
 
-  void _tickLoot() {
+  /// Returns true when the loot layer changed and the screen must repaint.
+  bool _tickLoot() {
     final MatchState? state = controller.state;
     if (state == null || !state.isPlaying) {
-      if (_loot.all.isNotEmpty) _loot.clear();
-      return;
+      if (_loot.all.isEmpty) return false;
+      _loot.clear();
+      return true;
     }
     final DateTime now = DateTime.now();
+    bool changed = false;
+    final int before = _loot.all.length;
     _loot.prune(now);
-    if (_loot.shouldSpawn(now)) _loot.spawn(now);
+    if (_loot.all.length != before) changed = true;
+    if (_loot.shouldSpawn(now)) {
+      _loot.spawn(now);
+      changed = true;
+    }
 
     final Pickup? aimed = _loot.underAim(0.5, 0.5);
     if (aimed == null) {
+      if (_aimedPickupId != null) changed = true;
       _aimedPickupId = null;
       _pickupHold
         ..stop()
         ..reset();
-      return;
+      return changed;
     }
     if (_aimedPickupId != aimed.id) {
       _aimedPickupId = aimed.id;
       _pickupHold
         ..reset()
         ..start();
-    } else if (_pickupHold.elapsedMilliseconds > 600) {
-      _collect(aimed);
+      return true;
     }
+    if (_pickupHold.elapsedMilliseconds > 600) {
+      _collect(aimed);
+      return true;
+    }
+    return changed;
   }
 
   void _collect(Pickup pickup) {
