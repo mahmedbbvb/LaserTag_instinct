@@ -22,7 +22,15 @@ void main() {
     final MatchState state = MatchState.lobby(hostId: 'p1', hostName: 'Player 1');
     state.addPlayer('p2', 'Player 2');
     state.startRound();
-    state.registerShot(shooterId: 'p1', hit: true, confidence: 0.72, matched: 'head');
+    state.registerShot(
+      shooterId: 'p1',
+      targetId: 'p2',
+      hit: true,
+      confidence: 0.72,
+      matched: 'head',
+      weaponId: 'rifle',
+      damage: 36,
+    );
 
     final GameMessage decoded =
         GameMessage.tryDecode(GameMessage.state(state).encode())!;
@@ -30,16 +38,18 @@ void main() {
 
     expect(decoded.type, MessageType.state);
     expect(restored.phase, GamePhase.playing);
-    expect(restored.players['p2']!.health, 80);
+    expect(restored.players['p2']!.health, 64);
     expect(restored.log.single.matched, 'head');
   });
 
   test('a fire message carries the shot the phone measured', () {
     final GameMessage fire = GameMessage.fire(
       seq: 7,
+      target: 'p2',
       hit: true,
       confidence: 0.81,
       matched: 'torso',
+      weaponId: 'rifle',
     );
     final GameMessage decoded = GameMessage.tryDecode(fire.encode())!;
 
@@ -48,6 +58,8 @@ void main() {
     expect(decoded.boolean('hit'), isTrue);
     expect(decoded.number('conf'), closeTo(0.81, 0.001));
     expect(decoded.str('matched'), 'torso');
+    expect(decoded.str('target'), 'p2');
+    expect(decoded.str('weapon'), 'rifle');
   });
 
   test('a welcome tells the guest its player id and the match', () {

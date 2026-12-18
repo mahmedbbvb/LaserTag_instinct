@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../detect/hit_test.dart';
@@ -15,6 +17,8 @@ class ShotFeedback {
   final bool byMe;
   final String reason;
   final int seq;
+  final int damage;
+  final String targetId;
 
   const ShotFeedback({
     required this.hit,
@@ -22,13 +26,15 @@ class ShotFeedback {
     required this.byMe,
     required this.reason,
     required this.seq,
+    this.damage = 0,
+    this.targetId = '',
   });
 }
 
-/// Shared behaviour for the host and the guest.
+/// Shared behaviour for the host and the guests.
 ///
-/// The host owns [state] and is the only side that changes it; the guest
-/// replaces its copy with whatever the host sends, so both phones always agree.
+/// The host owns [state] and is the only side that changes it; guests replace
+/// their copy with whatever the host sends, so every phone always agrees.
 abstract class GameController extends ChangeNotifier {
   GameController({required this.settings});
 
@@ -46,6 +52,12 @@ abstract class GameController extends ChangeNotifier {
   DateTime? lastPoseAt;
   ShotAssessment? lastShot;
   int shotSeq = 0;
+
+  /// Ammo and grenades live on the phone that owns them; they are not part of
+  /// the shared match, because only this player spends them.
+  int ammo = 0;
+  int grenades = 0;
+  bool reloading = false;
 
   void Function(ShotFeedback feedback)? onFeedback;
   void Function()? onTrigger;
@@ -81,8 +93,29 @@ abstract class GameController extends ChangeNotifier {
         settings: settings,
       );
 
+  /// Who a shot is aimed at.
+  ///
+  /// With two players this is unambiguous: the other one. With three or four,
+  /// this phone cannot yet tell which body its camera saw, so it takes the
+  /// first other player still alive and the debug readout says so. This is the
+  /// single place to change once the per-player colour band is decided.
+  String? resolveTargetId() {
+    final MatchState? match = state;
+    if (match == null) return null;
+    final List<String> alive = match
+        .othersOf(myId)
+        .where((String id) => match.players[id]!.alive)
+        .toList();
+    if (alive.isEmpty) return null;
+    return alive.first;
+  }
+
   Future<void> fire();
+  Future<void> throwGrenade();
+  Future<void> setReady(bool ready);
+  Future<void> chooseWeapon(String weaponId);
   Future<void> requestStart();
+  Future<void> requestNextRound();
   Future<void> requestRematch();
   Future<void> shutdown();
 }

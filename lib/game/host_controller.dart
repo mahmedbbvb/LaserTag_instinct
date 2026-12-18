@@ -8,8 +8,10 @@ import 'detection_settings.dart';
 import 'game_config.dart';
 import 'game_controller.dart';
 import 'match_state.dart';
+import 'weapons.dart';
 
-/// The phone that opened the room. It runs the server and owns the match.
+/// The phone that opened the room. It runs the server, owns the match, and is
+/// the only side that applies damage.
 class HostController extends GameController {
   HostController({
     required this.roomName,
@@ -23,10 +25,15 @@ class HostController extends GameController {
   LanHost? _host;
   StreamSubscription<HostEvent>? _events;
   Timer? _pingTimer;
+  Timer? _clockTimer;
+  Timer? _autoNextTimer;
+
+  /// Connection id (c1, c2, ...) to player id (p2, p3, p4).
+  final Map<String, String> _playerByConnection = <String, String>{};
+  final Map<String, String> _connectionByPlayer = <String, String>{};
 
   List<String> addresses = <String>[];
   int port = 0;
-  String? guestName;
 
   Future<void> start() async {
     final LanHost host = LanHost(roomName: roomName, roomCode: roomCode);
@@ -41,30 +48,54 @@ class HostController extends GameController {
     }
     addresses = await localIPv4Addresses();
     myId = 'p1';
-    state = MatchState.lobby(hostId: myId, hostName: roomName);
+    state = MatchState.lobby(
+      hostId: myId,
+      hostName: roomName,
+      roundsToWin: GameConfig.roundsToWin,
+    );
     link = LinkState.waitingForGuest;
-    statusLine = 'Waiting for phone 2';
+    statusLine = 'Waiting for players';
     _events = host.events.listen(_onHostEvent);
-    _pingTimer = Timer.periodic(GameConfig.pingInterval, (_) => _ping());
+    _pingTimer = Timer.periodic(GameConfig.pingInterval, (_) => _pingAll());
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     notifyListeners();
   }
 
-  void _ping() {
-    _host?.send('p2', GameMessage.ping(DateTime.now().millisecondsSinceEpoch));
+  void _pingAll() {
+    _host?.broadcast(GameMessage.ping(DateTime.now().millisecondsSinceEpoch));
+  }
+
+  /// Round clock and the automatic move to the next round.
+  void _tick() {
+    final MatchState? match = state;
+    if (match == null) return;
+    if (match.phase == GamePhase.playing) {
+      final int? startedAt = match.roundStartedAtMs;
+      if (startedAt != null &&
+          DateTime.now().millisecondsSinceEpoch - startedAt >
+              GameConfig.roundSeconds * 1000) {
+        match.endRoundOnTime();
+        _host?.broadcast(GameMessage.state(match));
+      }
+      notifyListeners();
+      return;
+    }
+    if (match.phase == GamePhase.roundOver) {
+      _autoNextTimer ??= Timer(const Duration(seconds: 8), () {
+        _autoNextTimer = null;
+        requestNextRound();
+      });
+    }
   }
 
   void _onHostEvent(HostEvent event) {
     switch (event.kind) {
       case HostEventKind.peerConnected:
-        statusLine = 'Phone 2 connected, checking its room code';
+        statusLine = 'A phone is connecting';
         notifyListeners();
         break;
       case HostEventKind.peerDisconnected:
-        guestName = null;
-        state?.removePlayer('p2');
-        link = LinkState.waitingForGuest;
-        statusLine = 'Phone 2 left the room';
-        notifyListeners();
+        _dropConnection(event.peerId);
         break;
       case HostEventKind.peerMessage:
         final GameMessage? message = event.message;
@@ -73,50 +104,109 @@ class HostController extends GameController {
     }
   }
 
-  void _onMessage(String peerId, GameMessage message) {
+  void _dropConnection(String connectionId) {
+    final String? playerId = _playerByConnection.remove(connectionId);
+    if (playerId == null) return;
+    _connectionByPlayer.remove(playerId);
+    final MatchState? match = state;
+    if (match == null) return;
+    match.removePlayer(playerId);
+    _host?.broadcast(GameMessage.state(match));
+    statusLine = 'A player left';
+    if (match.players.length <= 1) link = LinkState.waitingForGuest;
+    notifyListeners();
+  }
+
+  String? _nextFreePlayerId() {
+    final MatchState? match = state;
+    if (match == null) return null;
+    for (int i = 2; i <= GameConfig.maxPlayers; i++) {
+      final String id = 'p$i';
+      if (!match.players.containsKey(id)) return id;
+    }
+    return null;
+  }
+
+  void _onMessage(String connectionId, GameMessage message) {
     final LanHost? host = _host;
-    if (host == null) return;
+    final MatchState? match = state;
+    if (host == null || match == null) return;
+    final String? playerId = _playerByConnection[connectionId];
 
     switch (message.type) {
       case MessageType.hello:
         final int version = message.integer('v') ?? 0;
         if (version != GameConfig.protocolVersion) {
           host.send(
-            peerId,
+            connectionId,
             GameMessage.error(
               'version',
-              'The two phones run different versions of the app.',
+              'The phones run different versions of the app.',
             ),
           );
           return;
         }
         if ((message.str('code') ?? '') != roomCode) {
           host.send(
-            peerId,
+            connectionId,
             GameMessage.error('wrong-code', 'That room code does not match.'),
           );
-          statusLine = 'Phone 2 tried the wrong room code';
+          statusLine = 'Someone tried the wrong room code';
           notifyListeners();
           return;
         }
-        guestName = message.str('name') ?? 'Player 2';
-        final MatchState? current = state;
-        if (current == null) return;
-        current.addPlayer('p2', guestName!);
-        current.phase = GamePhase.lobby;
+        if (playerId != null) {
+          host.send(connectionId, GameMessage.welcome(youId: playerId, state: match));
+          return;
+        }
+        final String? freeId = _nextFreePlayerId();
+        if (freeId == null) {
+          host.send(connectionId, GameMessage.error('room-full', 'The room is full.'));
+          return;
+        }
+        final String name = message.str('name') ?? 'Player';
+        _playerByConnection[connectionId] = freeId;
+        _connectionByPlayer[freeId] = connectionId;
+        match.addPlayer(freeId, name);
         link = LinkState.connected;
-        statusLine = '$guestName joined';
-        host.send(peerId, GameMessage.welcome(youId: 'p2', state: current));
-        host.broadcast(GameMessage.state(current));
+        statusLine = '$name joined';
+        host.send(connectionId, GameMessage.welcome(youId: freeId, state: match));
+        host.broadcast(GameMessage.state(match));
+        notifyListeners();
+        break;
+
+      case MessageType.ready:
+        if (playerId == null) return;
+        match.setReady(playerId, message.boolean('ready') ?? false);
+        host.broadcast(GameMessage.state(match));
+        notifyListeners();
+        break;
+
+      case MessageType.weapon:
+        if (playerId == null) return;
+        final String? weaponId = message.str('id');
+        if (weaponId == null) return;
+        match.setWeapon(playerId, WeaponSpec.byId(weaponId).id);
+        host.broadcast(GameMessage.state(match));
         notifyListeners();
         break;
 
       case MessageType.fire:
-        _applyRemoteShot(peerId, message);
+        if (playerId == null) return;
+        _applyRemoteShot(playerId, message);
+        break;
+
+      case MessageType.blast:
+        if (playerId == null) return;
+        _applyRemoteBlast(playerId, message);
+        break;
+
+      case MessageType.nextRound:
+        if (playerId != null) requestNextRound();
         break;
 
       case MessageType.rematch:
-        requestRematch();
+        if (playerId != null) requestRematch();
         break;
 
       case MessageType.pong:
@@ -128,123 +218,234 @@ class HostController extends GameController {
         break;
 
       case MessageType.bye:
-        host.send(peerId, GameMessage(MessageType.bye));
+        _dropConnection(connectionId);
         break;
     }
   }
 
-  void _applyRemoteShot(String peerId, GameMessage message) {
+  void _applyRemoteShot(String shooterId, GameMessage message) {
     final LanHost? host = _host;
-    final MatchState? current = state;
-    if (host == null || current == null) return;
+    final MatchState? match = state;
+    if (host == null || match == null) return;
 
-    final bool hit = message.boolean('hit') ?? false;
-    final double confidence = message.number('conf') ?? 0;
+    final WeaponSpec weapon = WeaponSpec.byId(message.str('weapon'));
     final String matched = message.str('matched') ?? 'none';
+    final String target = message.str('target') ?? '';
+    final bool hit = message.boolean('hit') ?? false;
 
-    final ShotRecord? record = current.registerShot(
-      shooterId: peerId,
+    final ShotRecord? record = match.registerShot(
+      shooterId: shooterId,
+      targetId: target,
       hit: hit,
-      confidence: confidence,
+      confidence: message.number('conf') ?? 0,
       matched: matched,
+      weaponId: weapon.id,
+      damage: weapon.damageFor(matched),
     );
     if (record == null) return;
 
-    host.broadcast(GameMessage.state(current));
-    host.broadcast(
-      GameMessage.shot(
-        shooter: peerId,
-        target: record.target,
-        hit: record.hit,
-        damage: record.damage,
-        confidence: record.confidence,
-        matched: record.matched,
-      ),
-    );
-    _emitFeedback(
+    _publishShot(record);
+    onFeedback?.call(
       ShotFeedback(
         hit: record.hit,
         matched: record.matched,
         byMe: false,
-        reason: 'phone 2 fired',
+        reason: 'hit on you',
         seq: ++shotSeq,
+        damage: record.damage,
+        targetId: record.target,
       ),
     );
     notifyListeners();
   }
 
+  void _applyRemoteBlast(String shooterId, GameMessage message) {
+    final MatchState? match = state;
+    if (match == null) return;
+    final List<ShotRecord> records = match.registerBlast(
+      shooterId: shooterId,
+      victimIds: message.stringList('victims'),
+      damage: WeaponSpec.grenadeDamage,
+      weaponId: 'grenade',
+    );
+    if (records.isEmpty) return;
+    _host?.broadcast(GameMessage.state(match));
+    for (final ShotRecord record in records) {
+      _host?.broadcast(
+        GameMessage.shot(
+          shooter: record.shooter,
+          target: record.target,
+          hit: record.hit,
+          damage: record.damage,
+          confidence: record.confidence,
+          matched: record.matched,
+          weaponId: record.weaponId,
+        ),
+      );
+    }
+    onFeedback?.call(
+      ShotFeedback(
+        hit: true,
+        matched: 'blast',
+        byMe: false,
+        reason: 'grenade',
+        seq: ++shotSeq,
+        damage: WeaponSpec.grenadeDamage,
+        targetId: records.first.target,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void _publishShot(ShotRecord record) {
+    final MatchState? match = state;
+    final LanHost? host = _host;
+    if (match == null || host == null) return;
+    host.broadcast(GameMessage.state(match));
+    host.broadcast(
+      GameMessage.shot(
+        shooter: record.shooter,
+        target: record.target,
+        hit: record.hit,
+        damage: record.damage,
+        confidence: record.confidence,
+        matched: record.matched,
+        weaponId: record.weaponId,
+      ),
+    );
+  }
+
   @override
   Future<void> fire() async {
-    final LanHost? host = _host;
-    final MatchState? current = state;
-    if (host == null || current == null || !current.isPlaying) return;
+    final MatchState? match = state;
+    if (match == null || !match.isPlaying) return;
+    final String? targetId = resolveTargetId();
+    if (targetId == null) return;
 
+    final WeaponSpec weapon = WeaponSpec.byId(match.players[myId]?.weaponId);
     final ShotAssessment assessment = assessNow();
-    final ShotRecord? record = current.registerShot(
+    final ShotRecord? record = match.registerShot(
       shooterId: myId,
+      targetId: targetId,
       hit: assessment.hit,
       confidence: assessment.confidence,
       matched: assessment.matched,
+      weaponId: weapon.id,
+      damage: weapon.damageFor(assessment.matched),
     );
     lastShot = assessment;
-    _emitFeedback(
+    onFeedback?.call(
       ShotFeedback(
         hit: assessment.hit,
         matched: assessment.matched,
         byMe: true,
         reason: assessment.reason,
         seq: ++shotSeq,
+        damage: record?.damage ?? 0,
+        targetId: targetId,
       ),
     );
-    if (record != null) {
-      host.broadcast(GameMessage.state(current));
-      host.broadcast(
-        GameMessage.shot(
-          shooter: myId,
-          target: record.target,
-          hit: record.hit,
-          damage: record.damage,
-          confidence: record.confidence,
-          matched: record.matched,
-        ),
-      );
+    if (record != null) _publishShot(record);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> throwGrenade() async {
+    final MatchState? match = state;
+    if (match == null || !match.isPlaying || grenades <= 0) return;
+    grenades -= 1;
+    final String? targetId = resolveTargetId();
+    final List<ShotRecord> records = match.registerBlast(
+      shooterId: myId,
+      victimIds: targetId == null ? const <String>[] : <String>[targetId],
+      damage: WeaponSpec.grenadeDamage,
+      weaponId: 'grenade',
+    );
+    if (records.isNotEmpty) {
+      _host?.broadcast(GameMessage.state(match));
+      for (final ShotRecord record in records) {
+        _host?.broadcast(
+          GameMessage.shot(
+            shooter: record.shooter,
+            target: record.target,
+            hit: record.hit,
+            damage: record.damage,
+            confidence: record.confidence,
+            matched: record.matched,
+            weaponId: record.weaponId,
+          ),
+        );
+      }
     }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setReady(bool ready) async {
+    final MatchState? match = state;
+    if (match == null) return;
+    match.setReady(myId, ready);
+    _host?.broadcast(GameMessage.state(match));
+    notifyListeners();
+  }
+
+  @override
+  Future<void> chooseWeapon(String weaponId) async {
+    final MatchState? match = state;
+    if (match == null) return;
+    match.setWeapon(myId, WeaponSpec.byId(weaponId).id);
+    _host?.broadcast(GameMessage.state(match));
     notifyListeners();
   }
 
   @override
   Future<void> requestStart() async {
-    final MatchState? current = state;
+    final MatchState? match = state;
     final LanHost? host = _host;
-    if (current == null || host == null) return;
-    if (current.players.length < 2) {
-      statusLine = 'Phone 2 has not joined yet';
+    if (match == null || host == null) return;
+    if (match.players.length < 2) {
+      statusLine = 'Waiting for at least one more player';
       notifyListeners();
       return;
     }
-    current.startRound();
-    host.broadcast(GameMessage.state(current));
+    match.startRound();
+    host.broadcast(GameMessage.state(match));
+    notifyListeners();
+  }
+
+  @override
+  Future<void> requestNextRound() async {
+    final MatchState? match = state;
+    final LanHost? host = _host;
+    if (match == null || host == null) return;
+    if (match.phase != GamePhase.roundOver) return;
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
+    match.nextRound();
+    host.broadcast(GameMessage.state(match));
     notifyListeners();
   }
 
   @override
   Future<void> requestRematch() async {
-    final MatchState? current = state;
+    final MatchState? match = state;
     final LanHost? host = _host;
-    if (current == null || host == null) return;
-    current.rematch();
-    host.broadcast(GameMessage.state(current));
+    if (match == null || host == null) return;
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
+    match.rematch();
+    host.broadcast(GameMessage.state(match));
     notifyListeners();
-  }
-
-  void _emitFeedback(ShotFeedback feedback) {
-    onFeedback?.call(feedback);
   }
 
   @override
   Future<void> shutdown() async {
     _pingTimer?.cancel();
     _pingTimer = null;
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
     await _events?.cancel();
     _events = null;
     await _host?.stop();

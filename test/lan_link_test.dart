@@ -44,13 +44,13 @@ void main() {
     expect(messages, isNotEmpty);
     expect(messages.first.message!.type, MessageType.hello);
     expect(messages.first.message!.str('code'), '1234');
-    expect(messages.first.peerId, 'p2');
+    expect(messages.first.peerId, 'c1');
 
     final MatchState state = MatchState.lobby(
       hostId: 'p1',
       hostName: 'Player 1',
     )..addPlayer('p2', 'Player 2');
-    host.send('p2', GameMessage.welcome(youId: 'p2', state: state));
+    host.send(messages.first.peerId, GameMessage.welcome(youId: 'p2', state: state));
     await Future<void>.delayed(const Duration(milliseconds: 250));
 
     expect(clientMessages, isNotEmpty);
@@ -64,7 +64,7 @@ void main() {
     await host.stop();
   });
 
-  test('a second guest is refused instead of joining the same room', () async {
+  test('the room takes four guests and refuses the fifth', () async {
     final LanHost host = LanHost(
       roomName: 'Player 1',
       roomCode: '1234',
@@ -72,19 +72,23 @@ void main() {
     );
     final int port = await host.start();
 
-    final LanClient first = LanClient();
-    expect(await first.connect('127.0.0.1', port), isTrue);
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final List<LanClient> guests = <LanClient>[];
+    for (int i = 0; i < 4; i++) {
+      final LanClient guest = LanClient();
+      expect(await guest.connect('127.0.0.1', port), isTrue);
+      guests.add(guest);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
 
-    final LanClient second = LanClient();
-    final List<GameMessage> secondMessages = <GameMessage>[];
+    final LanClient extra = LanClient();
+    final List<GameMessage> extraMessages = <GameMessage>[];
     final StreamSubscription<GameMessage> subscription =
-        second.messages.listen(secondMessages.add);
-    await second.connect('127.0.0.1', port);
+        extra.messages.listen(extraMessages.add);
+    await extra.connect('127.0.0.1', port);
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
     expect(
-      secondMessages.any(
+      extraMessages.any(
         (GameMessage message) =>
             message.type == MessageType.error &&
             message.str('code') == 'room-full',
@@ -93,8 +97,10 @@ void main() {
     );
 
     await subscription.cancel();
-    await second.close();
-    await first.close();
+    await extra.close();
+    for (final LanClient guest in guests) {
+      await guest.close();
+    }
     await host.stop();
   });
 

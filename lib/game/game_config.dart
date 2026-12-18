@@ -11,6 +11,15 @@ class GameConfig {
   static const int protocolVersion = 1;
 
   static const int maxHealth = 100;
+
+  /// Free for all, up to four players in one room.
+  static const int maxPlayers = 4;
+
+  /// First to two round wins takes the match (best of three).
+  static const int roundsToWin = 2;
+
+  /// A round that runs this long ends on health.
+  static const int roundSeconds = 180;
   static const int damagePerHit = 20;
 
   /// How long a round should take to end by damage alone.

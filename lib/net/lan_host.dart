@@ -34,6 +34,7 @@ class LanHost {
   RawDatagramSocket? _beacon;
   Timer? _beaconTimer;
   final Map<String, WebSocket> _peers = <String, WebSocket>{};
+  int _connections = 0;
   final StreamController<HostEvent> _events =
       StreamController<HostEvent>.broadcast();
 
@@ -85,18 +86,17 @@ class LanHost {
       return;
     }
 
-    if (_peers.isNotEmpty) {
+    if (_peers.length >= GameConfig.maxPlayers) {
       socket.add(
-        GameMessage.error('room-full', 'This room already has two players.')
-            .encode(),
+        GameMessage.error('room-full', 'This room is full.').encode(),
       );
       await socket.close(WebSocketStatus.normalClosure, 'room full');
       return;
     }
 
-    const String peerId = 'p2';
+    final String peerId = 'c${++_connections}';
     _peers[peerId] = socket;
-    _events.add(const HostEvent(HostEventKind.peerConnected, peerId: peerId));
+    _events.add(HostEvent(HostEventKind.peerConnected, peerId: peerId));
 
     socket.listen(
       (dynamic data) {

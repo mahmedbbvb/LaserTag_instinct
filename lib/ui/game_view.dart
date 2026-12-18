@@ -227,9 +227,9 @@ class _GameViewState extends State<GameView> {
 
   Widget _header(MatchState state) {
     final PlayerScore? mine = state.players[controller.myId];
-    final String opponentId =
-        state.opponentOf(controller.myId) ?? (controller.myId == 'p1' ? 'p2' : 'p1');
-    final PlayerScore? theirs = state.players[opponentId];
+    final List<String> others = state.othersOf(controller.myId);
+    final PlayerScore? theirs =
+        others.isEmpty ? null : state.players[others.first];
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -618,9 +618,9 @@ class _GameViewState extends State<GameView> {
   }
 
   Widget _roundOverOverlay(MatchState state) {
-    final bool iWon = state.winnerId == controller.myId;
+    final bool iWon = state.roundWinnerId == controller.myId;
     final String winnerName =
-        state.players[state.winnerId ?? '']?.name ?? 'Nobody';
+        state.players[state.roundWinnerId ?? '']?.name ?? 'Nobody';
     return Positioned.fill(
       child: ColoredBox(
         color: AppColors.background.withValues(alpha: 0.82),

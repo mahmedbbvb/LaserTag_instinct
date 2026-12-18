@@ -6,6 +6,7 @@ import 'package:laser_tag/game/game_config.dart';
 import 'package:laser_tag/game/game_controller.dart';
 import 'package:laser_tag/game/host_controller.dart';
 import 'package:laser_tag/game/match_state.dart';
+import 'package:laser_tag/game/weapons.dart';
 
 Map<String, Landmark> personInView() => <String, Landmark>{
       'nose': const Landmark(x: 0.50, y: 0.22, likelihood: 0.92),
@@ -61,7 +62,7 @@ void main() {
 
     expect(host.state!.players['p2']!.hits, 1);
     expect(host.state!.players['p1']!.health,
-        GameConfig.maxHealth - GameConfig.damagePerHit);
+        GameConfig.maxHealth - WeaponSpec.pistol.damage);
     // The guest sees exactly what the host decided.
     expect(guest.state!.players['p1']!.health,
         host.state!.players['p1']!.health);
@@ -126,19 +127,23 @@ void main() {
     guest.updateTracking(
       poseFrame: buildPoseFrame(personInView(), gate: 0.55),
     );
-    for (int i = 0; i < GameConfig.hitsToKill; i++) {
+    for (int i = 0; i < 6; i++) {
       await guest.fire();
       await settle(200);
     }
 
     expect(host.state!.phase, GamePhase.roundOver);
-    expect(host.state!.winnerId, 'p2');
+    expect(host.state!.roundWinnerId, 'p2');
     expect(guest.state!.phase, GamePhase.roundOver);
 
     await host.requestRematch();
     await settle();
-    expect(guest.state!.phase, GamePhase.playing);
+    expect(guest.state!.phase, GamePhase.lobby);
     expect(guest.state!.players['p1']!.health, GameConfig.maxHealth);
+
+    await host.requestStart();
+    await settle();
+    expect(guest.state!.phase, GamePhase.playing);
 
     await guest.shutdown();
     await host.shutdown();

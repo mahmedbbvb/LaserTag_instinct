@@ -172,6 +172,8 @@ class _HostScreenState extends State<HostScreen> {
     );
   }
 
+  int get _playerCount => _controller.state?.players.length ?? 1;
+
   Widget _statusRow(bool guestHere) {
     final Color color = guestHere ? AppColors.good : AppColors.warn;
     return Row(
@@ -184,8 +186,8 @@ class _HostScreenState extends State<HostScreen> {
         const SizedBox(width: 8),
         Text(
           guestHere
-              ? '${_controller.guestName ?? 'Phone 2'} is in the room'
-              : 'Waiting for phone 2',
+              ? '$_playerCount players in the room'
+              : 'Waiting for players',
           style: TextStyle(fontSize: 13, color: color),
         ),
         const Spacer(),
