@@ -91,7 +91,7 @@ class _JoinScreenState extends State<JoinScreen> {
     }
     final String raw = _addressField.text.trim();
     if (raw.isEmpty) {
-      setState(() => _error = 'Type the address shown on phone 1.');
+      setState(() => _error = Ar.enterAddress);
       return;
     }
     String address = raw;
@@ -121,7 +121,7 @@ class _JoinScreenState extends State<JoinScreen> {
     setState(() {
       _connecting = false;
       if (!ok) {
-        _error = client.errorMessage ?? 'Could not reach that room.';
+        _error = client.errorMessage ?? Ar.couldNotReach;
         _client = null;
       }
     });
@@ -199,8 +199,9 @@ class _JoinScreenState extends State<JoinScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(
-          'JOIN A ROOM',
-          style: TextStyle(fontSize: 13, letterSpacing: 3, color: AppColors.textDim),
+          Ar.joinTitle,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(fontSize: 13, color: AppColors.textDim),
         ),
       ),
       body: SafeArea(
@@ -208,10 +209,10 @@ class _JoinScreenState extends State<JoinScreen> {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           children: <Widget>[
             const Text(
-              'ROOM CODE',
+              Ar.roomCode,
+              textDirection: TextDirection.rtl,
               style: TextStyle(
                 fontSize: 11,
-                letterSpacing: 2.4,
                 color: AppColors.textDim,
               ),
             ),
@@ -238,10 +239,10 @@ class _JoinScreenState extends State<JoinScreen> {
             Row(
               children: <Widget>[
                 const Text(
-                  'ROOMS ON THIS WIFI',
+                  Ar.roomsOnWifi,
+                  textDirection: TextDirection.rtl,
                   style: TextStyle(
                     fontSize: 11,
-                    letterSpacing: 2.4,
                     color: AppColors.textDim,
                   ),
                 ),
@@ -262,7 +263,8 @@ class _JoinScreenState extends State<JoinScreen> {
               )
             else if (_rooms.isEmpty)
               const Text(
-                'Looking for phone 1. Keep both phones on the same wifi, and keep this screen open.',
+                Ar.lookingForRooms,
+                textDirection: TextDirection.rtl,
                 style: TextStyle(fontSize: 12, color: AppColors.textDim),
               )
             else
@@ -290,7 +292,8 @@ class _JoinScreenState extends State<JoinScreen> {
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text(
-                'Type the address instead',
+                Ar.typeAddress,
+                textDirection: TextDirection.rtl,
                 style: TextStyle(fontSize: 12, color: AppColors.textDim),
               ),
               children: <Widget>[
@@ -304,7 +307,7 @@ class _JoinScreenState extends State<JoinScreen> {
                 const SizedBox(height: 10),
                 OutlinedButton(
                   onPressed: _connecting ? null : _connectManually,
-                  child: const Text('CONNECT'),
+                  child: const Text(Ar.connect),
                 ),
                 const SizedBox(height: 8),
               ],

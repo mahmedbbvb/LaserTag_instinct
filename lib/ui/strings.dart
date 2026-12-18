@@ -35,6 +35,13 @@ class Ar {
   static const String typeAddress = 'اكتب العنوان بنفسك';
   static const String connect = 'اتوصل';
   static const String leave = 'خروج';
+  static const String joinTitle = 'ادخل غرفة';
+  static const String connecting = 'بنتوصل...';
+  static const String enterCode = 'اكتب الكود اللي على شاشة المضيف.';
+  static const String enterAddress = 'اكتب العنوان اللي على شاشة المضيف.';
+  static const String couldNotReach = 'مش قادرين نوصل للغرفة دي.';
+  static const String connectedToHost = 'متصل بالمضيف';
+  static const String connectionLost = 'الاتصال اتقطع';
   static const String safety = 'خد بالك وانت بتتحرك في المكان، وابقوا بعيد عن أي حاجة ممكن تتخبط.';
 
   // Game
