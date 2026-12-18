@@ -28,6 +28,10 @@ class PoseSource {
   final ValueNotifier<DateTime?> lastPoseAt = ValueNotifier<DateTime?>(null);
   final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
 
+  /// Consecutive detection failures. A device where the pose model cannot run
+  /// keeps failing here, and the screen switches to the colour fallback.
+  final ValueNotifier<int> consecutiveFailures = ValueNotifier<int>(0);
+
   final MarkerDetector _markerDetector = MarkerDetector();
   PoseDetector? _poseDetector;
 
@@ -73,6 +77,7 @@ class PoseSource {
     _busy = true;
     final Stopwatch frameClock = Stopwatch()..start();
     try {
+      if (!settings.useMarkerFallback) consecutiveFailures.value = 0;
       if (settings.useMarkerFallback) {
         final DetectionResult result = _markerDetector.detect(
           _frameFromCameraImage(image),
@@ -92,6 +97,7 @@ class PoseSource {
       }
     } catch (e) {
       lastError.value = '$e';
+      consecutiveFailures.value = consecutiveFailures.value + 1;
     } finally {
       frameClock.stop();
       _busy = false;
@@ -271,6 +277,7 @@ class PoseSource {
   }
 
   void dispose() {
+    consecutiveFailures.dispose();
     pose.dispose();
     marker.dispose();
     framesPerSecond.dispose();

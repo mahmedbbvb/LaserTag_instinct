@@ -46,7 +46,8 @@ class GameView extends StatefulWidget {
   State<GameView> createState() => _GameViewState();
 }
 
-class _GameViewState extends State<GameView> with TickerProviderStateMixin {
+class _GameViewState extends State<GameView>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final Sfx _sfx = Sfx();
 
   CameraController? _camera;
@@ -70,6 +71,7 @@ class _GameViewState extends State<GameView> with TickerProviderStateMixin {
   final Stopwatch _sinceShot = Stopwatch()..start();
   int _grenades = WeaponSpec.grenadeCarry;
   int _roundLoaded = -1;
+  String? _notice;
 
   GameController get controller => widget.controller;
 
@@ -85,11 +87,56 @@ class _GameViewState extends State<GameView> with TickerProviderStateMixin {
       setState(() => _roll = roll.clamp(-1.2, 1.2) / 1.2);
     });
     _ticker = createTicker(_onTick)..start();
+    WidgetsBinding.instance.addObserver(this);
     _initCamera();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The camera and the pose model do not survive being backgrounded on every
+    // Android build, so stop cleanly on the way out and start again on return.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _source?.stop();
+    } else if (state == AppLifecycleState.resumed) {
+      _resumeCamera();
+    }
+  }
+
+  Future<void> _resumeCamera() async {
+    if (!mounted) return;
+    if (_camera == null || _cameraError != null) {
+      setState(() {
+        _cameraError = null;
+        _startingCamera = true;
+      });
+      await _initCamera();
+      return;
+    }
+    try {
+      final CameraController camera = _camera!;
+      if (!camera.value.isInitialized) {
+        await camera.initialize();
+      }
+      final PoseSource? source = _source;
+      if (source != null) {
+        await source.start();
+      } else {
+        await _initCamera();
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _cameraError = 'Camera did not come back after the app resumed: $e';
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     controller.onFeedback = null;
     controller.onTrigger = null;
     _ticker?.dispose();
@@ -173,6 +220,7 @@ class _GameViewState extends State<GameView> with TickerProviderStateMixin {
       );
       source.pose.addListener(_pushTracking);
       source.marker.addListener(_pushTracking);
+      source.consecutiveFailures.addListener(_onDetectionFailures);
       _source = source;
       await source.start();
       if (mounted) setState(() => _startingCamera = false);
@@ -193,6 +241,25 @@ class _GameViewState extends State<GameView> with TickerProviderStateMixin {
         });
       }
     }
+  }
+
+  /// If the pose model cannot run on this phone, do not leave the player with a
+  /// camera that never finds anyone: switch to the colour marker and say so.
+  void _onDetectionFailures() {
+    final PoseSource? source = _source;
+    if (source == null || !mounted) return;
+    if (source.consecutiveFailures.value < 5) return;
+    if (controller.settings.useMarkerFallback) return;
+    setState(() {
+      controller.settings =
+          controller.settings.copyWith(useMarkerFallback: true);
+      source.settings = controller.settings;
+      _notice = 'The pose model is not running on this phone, so the game '
+          'switched to the colour marker.';
+    });
+    Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _notice = null);
+    });
   }
 
   void _pushTracking() {
@@ -386,7 +453,14 @@ class _GameViewState extends State<GameView> with TickerProviderStateMixin {
                     ),
                   ),
                 ),
-                if (controller.link == LinkState.failed)
+                if (_notice != null)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    top: 8,
+                    child: _warning(_notice!),
+                  )
+                else if (controller.link == LinkState.failed)
                   Positioned(
                     left: 12,
                     right: 12,
