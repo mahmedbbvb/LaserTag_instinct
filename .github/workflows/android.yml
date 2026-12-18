@@ -10,6 +10,13 @@ on:
 permissions:
   contents: write
 
+# One build at a time. Two runs publishing the same release asset at once can
+# leave the release with no file for a moment, which is exactly what a player
+# must never see.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Analyze, test, build APK
