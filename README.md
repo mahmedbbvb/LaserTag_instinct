@@ -48,6 +48,9 @@ screen shows the same match.
   cannot tell bodies apart, so a column of coloured chips on the right edge
   names every living opponent: tap one and your shots carry that player's id to
   the host. Two players need no picking and the chips stay hidden.
+- **Your name, typed once** on the home screen and kept on the phone. The host
+  adds a number when two phones arrive with the same name, because the target
+  chips and the kill feed have to be able to tell players apart.
 - **Egyptian Arabic** for everything a player reads, plus an in-app help screen
   covering host, join, the manual address, aiming, weapons, tuning and safety.
 
@@ -104,6 +107,7 @@ Play Store needs his own release key.
 
 ## Play
 
+0. Type your name on the home screen once; the phone remembers it.
 1. Phone 1: **HOST A ROOM**. A 4-digit code appears.
 2. Phone 2: **JOIN A ROOM**, pick the room from the list, type the code.
 3. Phone 1 taps **START ROUND**.
@@ -192,7 +196,7 @@ lib/
   ui/                        home, host, join, game view, widgets
                              (hud_overlays.dart: the readout and the target
                              chips, both reading the live controller)
-test/                        67 tests, no device needed
+test/                        70 tests, no device needed
 ```
 
 More detail, including the message format, is in `docs/ARCHITECTURE.md`.
@@ -201,7 +205,7 @@ More detail, including the message format, is in `docs/ARCHITECTURE.md`.
 
 ```bash
 flutter analyze     # no issues
-flutter test        # 67 tests: hit geometry, colour detector, protocol, match rules, real sockets
+flutter test        # 70 tests: hit geometry, colour detector, protocol, match rules, real sockets
 ```
 
 The tests cover box building, the hit rule, the colour detector on synthetic YUV
