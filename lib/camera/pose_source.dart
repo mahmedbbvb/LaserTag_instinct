@@ -77,7 +77,6 @@ class PoseSource {
     _busy = true;
     final Stopwatch frameClock = Stopwatch()..start();
     try {
-      if (!settings.useMarkerFallback) consecutiveFailures.value = 0;
       if (settings.useMarkerFallback) {
         final DetectionResult result = _markerDetector.detect(
           _frameFromCameraImage(image),
@@ -86,6 +85,12 @@ class PoseSource {
         marker.value = result;
       } else {
         await _detectPose(image);
+        // One good frame clears the streak. The streak is what tells the game
+        // screen that the pose model is not running on this phone at all, so it
+        // has to survive until a frame actually succeeds; clearing it before
+        // every attempt meant it could never climb past one, and the automatic
+        // switch to the colour fallback never happened.
+        consecutiveFailures.value = 0;
       }
       _frames++;
       if (_fpsWindowStart == 0) _fpsWindowStart = _clock.elapsedMilliseconds;
