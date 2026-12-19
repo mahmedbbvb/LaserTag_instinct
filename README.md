@@ -196,7 +196,7 @@ lib/
   ui/                        home, host, join, game view, widgets
                              (hud_overlays.dart: the readout and the target
                              chips, both reading the live controller)
-test/                        70 tests, no device needed
+test/                        74 tests, no device needed
 ```
 
 More detail, including the message format, is in `docs/ARCHITECTURE.md`.
@@ -205,7 +205,7 @@ More detail, including the message format, is in `docs/ARCHITECTURE.md`.
 
 ```bash
 flutter analyze     # no issues
-flutter test        # 70 tests: hit geometry, colour detector, protocol, match rules, real sockets
+flutter test        # 74 tests: hit geometry, colour detector, protocol, match rules, real sockets
 ```
 
 The tests cover box building, the hit rule, the colour detector on synthetic YUV

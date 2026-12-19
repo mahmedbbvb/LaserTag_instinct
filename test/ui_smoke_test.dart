@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laser_tag/game/host_controller.dart';
 import 'package:laser_tag/game/match_state.dart';
 import 'package:laser_tag/ui/help_screen.dart';
+import 'package:laser_tag/ui/join_screen.dart';
 import 'package:laser_tag/ui/lobby_view.dart';
 import 'package:laser_tag/ui/theme.dart';
 
@@ -23,6 +24,19 @@ HostController fakeHost({int players = 2}) {
 
 Future<void> pumpPhone(WidgetTester tester, Widget child) async {
   tester.view.physicalSize = const Size(1170, 2532); // iPhone-ish portrait
+  tester.view.devicePixelRatio = 3.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(theme: buildTheme(), home: child),
+  );
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+
+/// A short, narrow phone: 360x640 is still common and is the size the home
+/// screen already overflowed on.
+Future<void> pumpSmallPhone(WidgetTester tester, Widget child) async {
+  tester.view.physicalSize = const Size(1080, 1920);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -100,5 +114,37 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -400));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a full room of four fits a short phone', (WidgetTester tester) async {
+    final HostController controller = fakeHost(players: 4);
+    await pumpSmallPhone(
+      tester,
+      LobbyView(
+        controller: controller,
+        isHost: true,
+        roomCode: '4821',
+        port: 47800,
+        addresses: const <String>['192.168.1.5'],
+        onLeave: () {},
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('4/4'), findsOneWidget);
+    controller.dispose();
+  });
+
+  testWidgets('the help screen fits a short phone', (WidgetTester tester) async {
+    await pumpSmallPhone(tester, const HelpScreen());
+    expect(tester.takeException(), isNull);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the join screen fits a short phone', (WidgetTester tester) async {
+    await pumpSmallPhone(tester, const JoinScreen(playerName: 'Ali'));
+    expect(tester.takeException(), isNull);
+    expect(find.text('ادخل غرفة'), findsWidgets);
   });
 }
