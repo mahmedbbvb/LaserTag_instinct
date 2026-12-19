@@ -86,7 +86,8 @@ flutter run          # phone 1
 flutter run          # phone 2 (second terminal / second device)
 ```
 
-Both phones need Android 6+ and to be on the same wifi network. The first run
+Both phones need Android 7 or newer (the APK's minimum is API 24) and to be on
+the same wifi network. The first run
 asks for camera permission; the pose model ships inside the app, so it works
 with no internet after install.
 
